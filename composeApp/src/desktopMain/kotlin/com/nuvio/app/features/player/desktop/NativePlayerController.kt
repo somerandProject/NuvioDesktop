@@ -24,6 +24,7 @@ import com.nuvio.app.features.player.mpvHttpStatusCode
 import com.nuvio.app.features.player.mpvMediaInfo
 import com.nuvio.app.features.player.PlayerPlaybackSnapshot
 import com.nuvio.app.features.player.PlayerResizeMode
+import com.nuvio.app.features.player.normalizePlaybackSpeed
 import com.nuvio.app.features.player.SUBTITLE_DELAY_MAX_MS
 import com.nuvio.app.features.player.findPreferredAudioTrackIndex
 import com.nuvio.app.features.player.SUBTITLE_DELAY_MIN_MS
@@ -450,6 +451,7 @@ internal class NativePlayerController(
                         }
                         DesktopPlayerPictureInPicture.onSurfaceCreated(this)
                         applyRememberedVolume()
+                        applyRememberedSpeed()
                         updateControls(controlsState)
                         setResizeMode(rememberedResizeMode)
                         if (currentNowPlayingTitle.isNotEmpty() || currentArtworkUrl.isNotEmpty()) {
@@ -691,8 +693,12 @@ internal class NativePlayerController(
             "volumeChange" -> setFallbackVolume(value.toFloat())
             "volumeChangeTemporary" -> setTemporaryVolume(value.toFloat())
             "setPlaybackSpeed" -> {
-                if (onEvent(type, value)) return
-                setPlaybackSpeed(value.toFloat())
+                val targetSpeed = normalizePlaybackSpeed(value.toFloat())
+                if (onEvent(type, targetSpeed.toDouble())) return
+                if (PlayerSettingsRepository.uiState.value.rememberPlaybackSpeed) {
+                    PlayerSettingsRepository.setPlaybackSpeed(targetSpeed)
+                }
+                setPlaybackSpeed(targetSpeed)
             }
             else -> {
                 val eventHandled = onEvent(type, value)
@@ -805,6 +811,20 @@ internal class NativePlayerController(
         log.d { "applied remembered volume level=$level handle=$current" }
     }
 
+    @Synchronized
+    private fun applyRememberedSpeed() {
+        val current = handle
+        if (current == 0L) return
+        val settings = PlayerSettingsRepository.uiState.value
+        val target = if (settings.rememberPlaybackSpeed) {
+            normalizePlaybackSpeed(settings.playbackSpeed)
+        } else {
+            1f
+        }
+        NativePlayerBridge.setSpeed(current, target)
+        log.d { "applied remembered speed=$target handle=$current" }
+    }
+
     private fun fallbackSeekBy(offsetMs: Long) {
         val current = handle
         if (current != 0L) {
@@ -838,7 +858,7 @@ internal class NativePlayerController(
             durationMs = NativePlayerBridge.durationMs(current),
             positionMs = NativePlayerBridge.positionMs(current),
             bufferedPositionMs = NativePlayerBridge.bufferedPositionMs(current),
-            playbackSpeed = NativePlayerBridge.speed(current),
+            playbackSpeed = normalizePlaybackSpeed(NativePlayerBridge.speed(current)),
             videoWidth = videoSize.width,
             videoHeight = videoSize.height,
         )
@@ -1152,8 +1172,9 @@ internal class NativePlayerController(
     }
 
     override fun setPlaybackSpeed(speed: Float) {
-        log.d { "setPlaybackSpeed speed=$speed handle=$handle" }
-        handle.takeIf { it != 0L }?.let { NativePlayerBridge.setSpeed(it, speed) }
+        val normalized = normalizePlaybackSpeed(speed)
+        log.d { "setPlaybackSpeed speed=$normalized handle=$handle" }
+        handle.takeIf { it != 0L }?.let { NativePlayerBridge.setSpeed(it, normalized) }
     }
 
     override fun getAudioTracks(): List<AudioTrack> =

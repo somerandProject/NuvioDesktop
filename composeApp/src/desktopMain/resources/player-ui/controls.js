@@ -4439,13 +4439,48 @@ document.addEventListener("keydown", event => {
     return;
   }
 
-  if (event.code === "Enter" && state.skipPromptVisible) {
+  if ((event.code === "Enter" || (event.code === "KeyZ" && !event.shiftKey)) && state.skipPromptVisible) {
     const activeEl = document.activeElement;
     if (!activeEl || activeEl.tagName === "BODY" || activeEl === root) {
       event.preventDefault();
       send("skipInterval", 0);
       return;
     }
+  }
+  if (event.code === "NumpadAdd" || (event.code === "Equal" && event.shiftKey) || event.code === "BracketRight") {
+    event.preventDefault();
+    const cur = parseFloat(String(state.playbackSpeedLabel || "1")) || 1;
+    const next = Math.min(4, Math.max(0.25, Math.round((cur + 0.1) * 100) / 100));
+    send("setPlaybackSpeed", next);
+    showPlayerToast(`${next}x`, { icon: "icon-speed" });
+    return;
+  }
+  if ((event.code === "Minus" && !event.shiftKey) || event.code === "NumpadSubtract" || event.code === "BracketLeft") {
+    event.preventDefault();
+    const cur = parseFloat(String(state.playbackSpeedLabel || "1")) || 1;
+    const next = Math.min(4, Math.max(0.25, Math.round((cur - 0.1) * 100) / 100));
+    send("setPlaybackSpeed", next);
+    showPlayerToast(`${next}x`, { icon: "icon-speed" });
+    return;
+  }
+  if ((event.code === "Equal" && !event.shiftKey) || (event.code === "KeyZ" && event.shiftKey)) {
+    event.preventDefault();
+    pendingSpeedIndex = speedOptions.findIndex(o => o.value === 1.0);
+    window.clearTimeout(pendingSpeedTimer);
+    pendingSpeedTimer = window.setTimeout(() => pendingSpeedIndex = null, 1000);
+    send("setPlaybackSpeed", 1.0);
+    showPlayerToast("1x", { icon: "icon-speed" });
+    return;
+  }
+  if (event.code === "KeyT" && !event.shiftKey) {
+    event.preventDefault();
+    send("streamInfo", 0);
+    return;
+  }
+  if (event.code === "KeyX" && !event.shiftKey) {
+    event.preventDefault();
+    send("back", 0);
+    return;
   }
   if (event.shiftKey && event.code === "KeyN") {
     event.preventDefault();

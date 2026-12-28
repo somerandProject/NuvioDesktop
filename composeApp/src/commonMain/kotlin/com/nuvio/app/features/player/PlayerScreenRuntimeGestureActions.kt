@@ -385,9 +385,13 @@ internal fun PlayerScreenRuntime.selectPlaybackSpeed(speed: Float) {
 }
 
 private fun PlayerScreenRuntime.applyPlaybackSpeed(speed: Float) {
+    val normalized = normalizePlaybackSpeed(speed)
     partyRateNudge = null
-    playerController?.setPlaybackSpeed(speed)
-    publishPartyPlayback(rate = speed)
+    playerController?.setPlaybackSpeed(normalized)
+    if (!isPartySynced && playerSettingsUiState.rememberPlaybackSpeed) {
+        PlayerSettingsRepository.setPlaybackSpeed(normalized)
+    }
+    publishPartyPlayback(rate = normalized)
 }
 
 internal fun PlayerScreenRuntime.activateHoldToSpeed() {

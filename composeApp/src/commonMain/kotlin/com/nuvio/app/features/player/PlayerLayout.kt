@@ -183,7 +183,14 @@ internal fun formatPlaybackRuntime(positionMs: Long, durationMs: Long, showRemai
         "${formatPlaybackTime(positionMs)} / ${formatPlaybackTime(durationMs)}"
     }
 
+internal fun normalizePlaybackSpeed(speed: Float): Float =
+    ((speed.coerceIn(0.25f, 4f) * 100f).toInt().let { truncated ->
+        val scaled = speed.coerceIn(0.25f, 4f) * 100f
+        if (scaled - truncated >= 0.5f) truncated + 1 else truncated
+    }) / 100f
+
 internal fun formatPlaybackSpeedLabel(speed: Float): String {
-    val normalized = speed.toString().trimEnd('0').trimEnd('.')
+    val rounded = normalizePlaybackSpeed(speed)
+    val normalized = rounded.toString().trimEnd('0').trimEnd('.')
     return "${normalized}x"
 }

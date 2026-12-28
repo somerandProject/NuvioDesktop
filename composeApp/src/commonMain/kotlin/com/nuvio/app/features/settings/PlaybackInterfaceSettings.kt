@@ -115,6 +115,15 @@ internal fun PlaybackInterfaceSettings(
                 }
                 SettingsGroupDivider(isTablet = isTablet)
                 SettingsSwitchRow(
+                    title = stringResource(Res.string.settings_playback_remember_speed),
+                    description = stringResource(Res.string.settings_playback_remember_speed_description),
+                    checked = settings.rememberPlaybackSpeed,
+                    enabled = !settings.externalPlayerEnabled,
+                    isTablet = isTablet,
+                    onCheckedChange = PlayerSettingsRepository::setRememberPlaybackSpeed,
+                )
+                SettingsGroupDivider(isTablet = isTablet)
+                SettingsSwitchRow(
                     title = stringResource(Res.string.settings_playback_exo_chapters),
                     description = stringResource(
                         if (isDesktop) Res.string.settings_playback_chapters_description else Res.string.settings_playback_exo_chapters_description,

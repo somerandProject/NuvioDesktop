@@ -42,6 +42,8 @@ data class PlayerSettingsUiState(
     val resizeMode: PlayerResizeMode = PlayerResizeMode.Fit,
     val holdToSpeedEnabled: Boolean = true,
     val holdToSpeedValue: Float = 2f,
+    val playbackSpeed: Float = 1f,
+    val rememberPlaybackSpeed: Boolean = true,
     val touchGesturesEnabled: Boolean = true,
     val rememberBrightness: Boolean = false,
     val externalPlayerEnabled: Boolean = false,
@@ -168,6 +170,8 @@ object PlayerSettingsRepository {
     private var resizeMode = PlayerResizeMode.Fit
     private var holdToSpeedEnabled = true
     private var holdToSpeedValue = 2f
+    private var playbackSpeed = 1f
+    private var rememberPlaybackSpeed = true
     private var touchGesturesEnabled = true
     private var rememberBrightness = false
     private var externalPlayerEnabled = false
@@ -278,6 +282,8 @@ object PlayerSettingsRepository {
         resizeMode = PlayerResizeMode.Fit
         holdToSpeedEnabled = true
         holdToSpeedValue = 2f
+        playbackSpeed = 1f
+        rememberPlaybackSpeed = true
         touchGesturesEnabled = true
         rememberBrightness = false
         externalPlayerEnabled = false
@@ -384,6 +390,8 @@ object PlayerSettingsRepository {
             ?: PlayerResizeMode.Fit
         holdToSpeedEnabled = PlayerSettingsStorage.loadHoldToSpeedEnabled() ?: true
         holdToSpeedValue = PlayerSettingsStorage.loadHoldToSpeedValue() ?: 2f
+        playbackSpeed = PlayerSettingsStorage.loadPlaybackSpeed()?.let(::normalizePlaybackSpeed) ?: 1f
+        rememberPlaybackSpeed = PlayerSettingsStorage.loadRememberPlaybackSpeed() ?: true
         touchGesturesEnabled = PlayerSettingsStorage.loadTouchGesturesEnabled() ?: true
         rememberBrightness = PlayerSettingsStorage.loadRememberBrightness() ?: false
         externalPlayerEnabled = if (AppFeaturePolicy.externalPlayerSupported) {
@@ -644,11 +652,28 @@ object PlayerSettingsRepository {
 
     fun setHoldToSpeedValue(speed: Float) {
         ensureLoaded()
-        val normalized = speed.coerceIn(1f, 4f)
+        val normalized = normalizePlaybackSpeed(speed.coerceIn(1f, 4f))
         if (holdToSpeedValue == normalized) return
         holdToSpeedValue = normalized
         publish()
         PlayerSettingsStorage.saveHoldToSpeedValue(normalized)
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        ensureLoaded()
+        val normalized = normalizePlaybackSpeed(speed)
+        if (playbackSpeed == normalized) return
+        playbackSpeed = normalized
+        publish()
+        PlayerSettingsStorage.savePlaybackSpeed(normalized)
+    }
+
+    fun setRememberPlaybackSpeed(enabled: Boolean) {
+        ensureLoaded()
+        if (rememberPlaybackSpeed == enabled) return
+        rememberPlaybackSpeed = enabled
+        publish()
+        PlayerSettingsStorage.saveRememberPlaybackSpeed(enabled)
     }
 
     fun setTouchGesturesEnabled(enabled: Boolean) {
@@ -1528,6 +1553,8 @@ object PlayerSettingsRepository {
             resizeMode = resizeMode,
             holdToSpeedEnabled = holdToSpeedEnabled,
             holdToSpeedValue = holdToSpeedValue,
+            playbackSpeed = playbackSpeed,
+            rememberPlaybackSpeed = rememberPlaybackSpeed,
             touchGesturesEnabled = touchGesturesEnabled,
             rememberBrightness = rememberBrightness,
             externalPlayerEnabled = externalPlayerEnabled && AppFeaturePolicy.externalPlayerSupported,

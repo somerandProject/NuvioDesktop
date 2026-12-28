@@ -27,6 +27,8 @@ actual object PlayerSettingsStorage {
     private const val resizeModeKey = "resize_mode"
     private const val holdToSpeedEnabledKey = "hold_to_speed_enabled"
     private const val holdToSpeedValueKey = "hold_to_speed_value"
+    private const val playbackSpeedKey = "playback_speed"
+    private const val rememberPlaybackSpeedKey = "remember_playback_speed"
     private const val touchGesturesEnabledKey = "touch_gestures_enabled"
     private const val rememberBrightnessKey = "remember_brightness"
     private const val externalPlayerEnabledKey = "external_player_enabled"
@@ -135,6 +137,8 @@ actual object PlayerSettingsStorage {
         resizeModeKey,
         holdToSpeedEnabledKey,
         holdToSpeedValueKey,
+        playbackSpeedKey,
+        rememberPlaybackSpeedKey,
         nvidiaRtxSuperResolutionEnabledKey,
         nvidiaRtxHdrEnabledKey,
         touchGesturesEnabledKey,
@@ -362,6 +366,22 @@ actual object PlayerSettingsStorage {
 
     actual fun saveHoldToSpeedValue(speed: Float) {
         NSUserDefaults.standardUserDefaults.setFloat(speed, forKey = ProfileScopedKey.of(holdToSpeedValueKey))
+    }
+
+    actual fun loadPlaybackSpeed(): Float? {
+        val defaults = NSUserDefaults.standardUserDefaults
+        val key = ProfileScopedKey.of(playbackSpeedKey)
+        return if (defaults.objectForKey(key) != null) defaults.floatForKey(key) else null
+    }
+
+    actual fun savePlaybackSpeed(speed: Float) {
+        NSUserDefaults.standardUserDefaults.setFloat(speed, forKey = ProfileScopedKey.of(playbackSpeedKey))
+    }
+
+    actual fun loadRememberPlaybackSpeed(): Boolean? = loadBoolean(rememberPlaybackSpeedKey)
+
+    actual fun saveRememberPlaybackSpeed(enabled: Boolean) {
+        saveBoolean(rememberPlaybackSpeedKey, enabled)
     }
 
     actual fun loadTouchGesturesEnabled(): Boolean? = loadBoolean(touchGesturesEnabledKey)
@@ -1374,6 +1394,8 @@ actual object PlayerSettingsStorage {
         loadResizeMode()?.let { put(resizeModeKey, encodeSyncString(it)) }
         loadHoldToSpeedEnabled()?.let { put(holdToSpeedEnabledKey, encodeSyncBoolean(it)) }
         loadHoldToSpeedValue()?.let { put(holdToSpeedValueKey, encodeSyncFloat(it)) }
+        loadPlaybackSpeed()?.let { put(playbackSpeedKey, encodeSyncFloat(it)) }
+        loadRememberPlaybackSpeed()?.let { put(rememberPlaybackSpeedKey, encodeSyncBoolean(it)) }
         loadTouchGesturesEnabled()?.let { put(touchGesturesEnabledKey, encodeSyncBoolean(it)) }
         loadRememberBrightness()?.let { put(rememberBrightnessKey, encodeSyncBoolean(it)) }
         loadExternalPlayerEnabled()?.let { put(externalPlayerEnabledKey, encodeSyncBoolean(it)) }
@@ -1484,6 +1506,8 @@ actual object PlayerSettingsStorage {
         payload.decodeSyncString(resizeModeKey)?.let(::saveResizeMode)
         payload.decodeSyncBoolean(holdToSpeedEnabledKey)?.let(::saveHoldToSpeedEnabled)
         payload.decodeSyncFloat(holdToSpeedValueKey)?.let(::saveHoldToSpeedValue)
+        payload.decodeSyncFloat(playbackSpeedKey)?.let(::savePlaybackSpeed)
+        payload.decodeSyncBoolean(rememberPlaybackSpeedKey)?.let(::saveRememberPlaybackSpeed)
         payload.decodeSyncBoolean(touchGesturesEnabledKey)?.let(::saveTouchGesturesEnabled)
         payload.decodeSyncBoolean(rememberBrightnessKey)?.let(::saveRememberBrightness)
         payload.decodeSyncBoolean(externalPlayerEnabledKey)?.let(::saveExternalPlayerEnabled)
