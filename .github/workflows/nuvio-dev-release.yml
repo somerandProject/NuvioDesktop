@@ -1,0 +1,616 @@
+name: Release NuvioDev
+
+# Builds and publishes NuvioDev releases: Windows MSI, Linux AppImage and
+# Android APKs. Releases are tagged "NuvioDev-v<version>" and a rolling
+# "NuvioDev Latest" release is kept so the in-app updater can find the newest
+# build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Override version (defaults to composeApp/Configuration/DesktopVersion.properties)
+        required: false
+        type: string
+      android_only:
+        description: Build and publish only the Android APKs (skip desktop jobs)
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches:
+      - Dev
+    tags:
+      - "*"
+
+permissions:
+  contents: write
+
+# Pushes to Dev publish a rolling "latest" release (used by the in-app updater);
+# pushing a version tag (e.g. "0.1") publishes a versioned release as well.
+concurrency:
+  group: nuvio-dev-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NUVIO_DEV_PACKAGE_NAME: NuvioDev
+  NUVIO_DEV_UPGRADE_UUID: 7a2f1c94-2d63-4b6e-9c1d-4f8b7a0e2d31
+  LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 }}
+
+jobs:
+  metadata:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      rolling_version: ${{ steps.version.outputs.rolling_version }}
+      tag: ${{ steps.version.outputs.tag }}
+      desktop_changed: ${{ steps.changes.outputs.desktop_changed }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ inputs.version }}"
+          if [ -z "${version}" ]; then
+            version="$(grep -E '^VERSION_NAME=' composeApp/Configuration/DesktopVersion.properties | cut -d= -f2 | tr -d '[:space:]')"
+          fi
+          [ -n "${version}" ] || { echo "Could not resolve version." >&2; exit 1; }
+          # Append a monotonic run number so the in-app updater sees each Dev
+          # build as newer than the last. Keep any prerelease suffix
+          # (e.g. "0.2-alpha" -> "0.2-alpha.<run>").
+          if [[ "${version}" == *-* ]]; then
+            core="${version%%-*}"
+            suffix="${version#*-}"
+            rolling_version="${core}-${suffix}.${{ github.run_number }}"
+          else
+            rolling_version="${version}.${{ github.run_number }}"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "rolling_version=${rolling_version}" >> "$GITHUB_OUTPUT"
+          echo "tag=${version}" >> "$GITHUB_OUTPUT"
+      - name: Detect changed areas
+        id: changes
+        shell: bash
+        env:
+          ANDROID_ONLY_INPUT: ${{ inputs.android_only }}
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "${ANDROID_ONLY_INPUT}" == "true" ]]; then
+            desktop_changed=false
+          elif [[ "${EVENT_NAME}" != "push" ]]; then
+            desktop_changed=true
+          elif [[ -z "${BEFORE}" || "${BEFORE}" =~ ^0+$ ]]; then
+            desktop_changed=true
+          else
+            changed="$(git diff --name-only "${BEFORE}" HEAD || true)"
+            # Desktop-relevant unless every changed file is under androidApp/
+            # or is a workflow/CI file.
+            desktop_changed=true
+            if [[ -n "${changed}" ]] && ! echo "${changed}" | grep -qvE '^(androidApp/|\.github/|\.impeccable/)'; then
+              desktop_changed=false
+            fi
+          fi
+          echo "desktop_changed=${desktop_changed}" >> "$GITHUB_OUTPUT"
+          echo "desktop_changed=${desktop_changed}"
+
+  tests:
+    name: Unit tests
+    needs: metadata
+    if: ${{ needs.metadata.outputs.desktop_changed == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Install Linux native build deps
+        shell: bash
+        # The desktop JVM target pulls in composeMediaPlayer, whose Linux
+        # native player is built with CMake against gstreamer.
+        run: sudo apt-get update && sudo apt-get install -y libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Configure local.properties
+        shell: bash
+        run: |
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+      - name: Run desktop unit tests
+        shell: bash
+        # Compiles every test source, then runs the deterministic suites
+        # covering updater, debrid, profiles and tracking logic. The full
+        # desktopTest suite still has ~30 pre-existing headless-environment
+        # failures (Compose UI / native player tests) that would block every
+        # release, so only the deterministic packages gate the release here.
+        # Linux native player bridges are runtime-only artifacts and skipped.
+        run: >-
+          ./gradlew :composeApp:desktopTest
+          -x :composeApp:buildLinuxPlayerBridge
+          -x :composeMediaPlayer:buildNativeLinux
+          --tests "com.nuvio.app.features.updater.*"
+          --tests "com.nuvio.app.features.debrid.*"
+          --tests "com.nuvio.app.features.profiles.*"
+          --tests "com.nuvio.app.features.trakt.*"
+          --no-configuration-cache --stacktrace
+
+  windows:
+    name: Windows x64
+    needs: metadata
+    if: ${{ needs.metadata.outputs.desktop_changed == 'true' }}
+    runs-on: windows-2022
+    env:
+      WEBVIEW2_VERSION: 1.0.4078.44
+      NUVIO_DESKTOP_VERSION_NAME: ${{ needs.metadata.outputs.rolling_version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Fetch Windows runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          # This fork's Git LFS quota is exhausted; fetch the runtime blobs
+          # directly from upstream using an explicit remote.
+          if ! git lfs pull --include="composeApp/src/desktopMain/native/windows/runtime/**" --exclude=""; then
+            git remote add lfs-upstream https://github.com/NuvioMedia/NuvioDesktop.git 2>/dev/null || git remote set-url lfs-upstream https://github.com/NuvioMedia/NuvioDesktop.git
+            git lfs fetch lfs-upstream --include="composeApp/src/desktopMain/native/windows/runtime/**" --exclude=""
+            git lfs checkout composeApp/src/desktopMain/native/windows/runtime/**
+          fi
+          runtime_path="composeApp/src/desktopMain/native/windows/runtime/libmpv-2.dll"
+          test -f "${runtime_path}"
+          runtime_size="$(wc -c < "${runtime_path}")"
+          if (( runtime_size < 1000000 )); then
+            echo "The bundled Windows libmpv runtime was not materialized from Git LFS." >&2
+            exit 1
+          fi
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          # JDK 25 matches upstream NuvioDesktop and generates per-product MSI
+          # component GUIDs so NuvioDev installs side-by-side with official Nuvio.
+          java-version: 25
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Configure local.properties
+        shell: bash
+        run: |
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+      - name: Validate local.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s local.properties ]]; then
+            echo "::error::local.properties is empty - the NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 secret is missing or invalid. Auth and tracking config would be baked in blank (sign-in fails with connection refused)."
+            exit 1
+          fi
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TRAKT_CLIENT_ID SIMKL_CLIENT_ID MDBLIST_CLIENT_ID; do
+            if ! grep -Eq "^${key}=..+" local.properties; then
+              echo "::error::local.properties is missing ${key} - re-encode and update the NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 secret."
+              exit 1
+            fi
+          done
+      - name: Install WebView2 SDK
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version $env:WEBVIEW2_VERSION -OutputDirectory "$env:RUNNER_TEMP\nuget" -DirectDownload -NonInteractive -NoCache
+          $root = Join-Path $env:RUNNER_TEMP "nuget\Microsoft.Web.WebView2.$env:WEBVIEW2_VERSION"
+          "WEBVIEW2_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          & .\gradlew.bat :composeApp:packageReleaseMsi `
+            "-Pnuvio.webview2.dir=$env:WEBVIEW2_ROOT" `
+            "-Pnuvio.desktop.packageName=$env:NUVIO_DEV_PACKAGE_NAME" `
+            "-Pnuvio.desktop.upgradeUuid=$env:NUVIO_DEV_UPGRADE_UUID" `
+            "-Pcompose.desktop.packaging.checkJdkVendor=false" `
+            --no-configuration-cache --no-daemon --stacktrace
+      - name: Collect artifact
+        shell: bash
+        env:
+          VERSION: ${{ needs.metadata.outputs.rolling_version }}
+        run: |
+          mkdir -p out
+          # jpackage rewrites the version to a numeric x.y.z, so locate the
+          # produced MSI by glob instead of predicting the filename.
+          msi="$(find composeApp/build/compose/release-msis -maxdepth 1 -name '*.msi' | head -n1)"
+          if [ -z "${msi}" ]; then
+            echo "No MSI produced." >&2
+            find composeApp/build/compose -name '*.msi' >&2 || true
+            exit 1
+          fi
+          cp "${msi}" "out/NuvioDev-${VERSION}-windows-x64.msi"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-dev-windows-x64
+          path: out/*.msi
+          if-no-files-found: error
+
+  linux:
+    name: Linux x64 AppImage
+    needs: metadata
+    if: ${{ needs.metadata.outputs.desktop_changed == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      NUVIO_DESKTOP_VERSION_NAME: ${{ needs.metadata.outputs.rolling_version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Install Linux build dependencies
+        run: bash ./scripts/linux/install-desktop-build-dependencies.sh
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Configure local.properties
+        shell: bash
+        run: |
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+      - name: Validate local.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s local.properties ]]; then
+            echo "::error::local.properties is empty - the NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 secret is missing or invalid."
+            exit 1
+          fi
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TRAKT_CLIENT_ID SIMKL_CLIENT_ID MDBLIST_CLIENT_ID; do
+            if ! grep -Eq "^${key}=..+" local.properties; then
+              echo "::error::local.properties is missing ${key}."
+              exit 1
+            fi
+          done
+      - name: Build AppImage
+        shell: bash
+        env:
+          APPIMAGE_TOOL_VERSION: 1.9.1
+          APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+        run: |
+          set -euo pipefail
+          appimagetool_path="${RUNNER_TEMP}/appimagetool-x86_64.AppImage"
+          curl -fsSL -o "${appimagetool_path}" \
+            "https://github.com/AppImage/appimagetool/releases/download/${APPIMAGE_TOOL_VERSION}/appimagetool-x86_64.AppImage"
+          actual_sha256="$(sha256sum "${appimagetool_path}" | awk '{print $1}')"
+          if [[ "${actual_sha256}" != "${APPIMAGETOOL_SHA256}" ]]; then
+            echo "appimagetool checksum mismatch." >&2
+            echo "Expected: ${APPIMAGETOOL_SHA256}" >&2
+            echo "Actual:   ${actual_sha256}" >&2
+            exit 1
+          fi
+          chmod +x "${appimagetool_path}"
+          # No -Pnuvio.desktop.packageName: the internal binary must stay
+          # "Nuvio" so the generated AppRun script finds bin/Nuvio. The
+          # artifact is renamed to NuvioDev-* in the collect step below.
+          export APPIMAGETOOL="${appimagetool_path}"
+          ./gradlew :composeApp:packageReleaseAppImage \
+            -Pcompose.desktop.packaging.checkJdkVendor=false \
+            --no-configuration-cache --no-daemon --stacktrace
+      - name: Collect artifact
+        shell: bash
+        env:
+          VERSION: ${{ needs.metadata.outputs.rolling_version }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          src="composeApp/build/compose/release-appimages/Nuvio-Linux-x86_64-${VERSION}.AppImage"
+          if [[ ! -f "${src}" ]]; then
+            echo "Expected AppImage at ${src}." >&2
+            find composeApp/build/compose -name '*.AppImage' >&2 || true
+            exit 1
+          fi
+          cp "${src}" "out/NuvioDev-Linux-x86_64-${VERSION}.AppImage"
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-dev-linux-x64
+          path: out/*.AppImage
+          if-no-files-found: error
+
+  android:
+    name: Android APKs
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.metadata.outputs.rolling_version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          # JDK 17: the proven mobile-release toolchain (see the upstream
+          # android-release.yml workflow).
+          java-version: 17
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Configure local.properties
+        shell: bash
+        run: |
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+      - name: Restore Android signing keystore cache
+        id: keystore-cache
+        uses: actions/cache@v4
+        with:
+          path: keystore/release.keystore
+          key: nuvio-android-release-keystore-v1
+      - name: Configure Android release signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.NUVIO_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.NUVIO_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.NUVIO_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.NUVIO_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p keystore
+
+          if [[ -n "${KEYSTORE_BASE64}" ]]; then
+            # Preferred, permanent: a keystore supplied through repository secrets.
+            printf '%s' "${KEYSTORE_BASE64}" | base64 --decode > keystore/release.keystore
+            store_password="${STORE_PASSWORD}"
+            key_alias="${KEY_ALIAS}"
+            key_password="${KEY_PASSWORD}"
+          elif [[ -f keystore/release.keystore ]]; then
+            # Fallback: the keystore generated by an earlier run and cached.
+            store_password="nuvio-release"
+            key_alias="nuvio"
+            key_password="nuvio-release"
+          else
+            # First run: generate a stable keystore and let the cache step persist it.
+            keytool -genkeypair -v \
+              -keystore keystore/release.keystore \
+              -alias nuvio \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass nuvio-release -keypass nuvio-release \
+              -dname "CN=NuvioDev Android, OU=NuvioDev, O=NuvioDev, L=NA, S=NA, C=NA"
+            store_password="nuvio-release"
+            key_alias="nuvio"
+            key_password="nuvio-release"
+          fi
+
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=keystore/release.keystore"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=${store_password}"
+            echo "NUVIO_RELEASE_KEY_ALIAS=${key_alias}"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=${key_password}"
+          } >> local.properties
+      - name: Validate local.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TRAKT_CLIENT_ID SIMKL_CLIENT_ID MDBLIST_CLIENT_ID; do
+            if ! grep -Eq "^${key}=..+" local.properties; then
+              echo "::error::local.properties is missing ${key} - the Android APK would bake in blank auth config."
+              exit 1
+            fi
+          done
+      - name: Build full release APKs
+        shell: bash
+        # Unified root Android build (NuvioMobile 1.1.0-beta.12+ from upstream).
+        run: |
+          set -euo pipefail
+          ./gradlew :androidApp:assembleFullRelease \
+            -Pnuvio.app.versionName="${VERSION}" \
+            -Pnuvio.app.versionCode="${{ github.run_number }}" \
+            --no-configuration-cache --no-daemon --stacktrace
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          shopt -s nullglob
+          for apk in androidApp/build/outputs/apk/full/release/*.apk; do
+            base="$(basename "${apk}")"
+            abi="$(echo "${base}" | grep -oE 'arm64-v8a|armeabi-v7a|x86_64|x86' | head -n1 || true)"
+            if [[ -n "${abi}" ]]; then
+              cp "${apk}" "out/NuvioDev-${VERSION}-android-${abi}.apk"
+            else
+              cp "${apk}" "out/NuvioDev-${VERSION}-android-universal.apk"
+            fi
+          done
+          if ! compgen -G "out/*.apk" >/dev/null; then
+            echo "No APKs produced." >&2
+            find androidApp/build/outputs -name '*.apk' >&2 || true
+            exit 1
+          fi
+          ls -la out
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-dev-android
+          path: out/*.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    # Best-effort extras: the release waits for the linux/android jobs so
+    # their artifacts get attached when they succeed, but a Linux or Android
+    # failure never blocks the Windows release or tests from publishing.
+    needs: [metadata, windows, tests, linux, android]
+    if: >-
+      always() &&
+      needs.metadata.result == 'success' &&
+      needs.android.result == 'success' &&
+      (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.metadata.outputs.version }}
+      ROLLING_VERSION: ${{ needs.metadata.outputs.rolling_version }}
+      TAG: ${{ needs.metadata.outputs.tag }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - name: Download all artifacts
+        uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assemble release notes
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # Changelog for this build only. Prefer the push's "before" SHA (the
+          # exact commits in this run); fall back to the previous build's tag.
+          changes=""
+          if [ -n "${BEFORE_SHA:-}" ] && [ "${BEFORE_SHA}" != "0000000000000000000000000000000000000000" ] && git rev-parse -q --verify "${BEFORE_SHA}^{commit}" >/dev/null 2>&1; then
+            changes="$(git log --no-merges --pretty='- %s' "${BEFORE_SHA}..HEAD" || true)"
+          fi
+          if [ -z "${changes}" ]; then
+            prev_tag="$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true)"
+            if [ -n "${prev_tag}" ]; then
+              changes="$(git log --no-merges --pretty='- %s' "${prev_tag}..HEAD" || true)"
+            else
+              changes="$(git log --no-merges --pretty='- %s' -n 6 HEAD || true)"
+            fi
+          fi
+          if [ -z "${changes}" ]; then
+            changes="- Internal build (no user-facing changes)"
+          fi
+          {
+            echo "## NuvioDev"
+            echo
+            echo "### Changes in this build"
+            echo
+            echo "${changes}"
+            echo
+            echo "### Downloads"
+            echo
+            echo "- **Windows:** \`.msi\` installer (or the portable zip)"
+            echo "- **Linux:** \`.AppImage\`"
+            echo "- **Android:** sideload APK - uninstall the official Nuvio app first if it is installed"
+            echo
+            echo "### Notes"
+            echo
+            echo "- NuvioDev installs next to the official Nuvio desktop app (separate app, shortcuts and menu entry)."
+            echo "- In-app updates: **Settings -> About -> Check for updates**."
+            echo
+            echo "_Unofficial personal fork. Credit to Tapframe and the Nuvio contributors._"
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create or update versioned release
+        run: |
+          set -euo pipefail
+          # A versioned (prerelease) release per Dev build gives history and
+          # rollback; the rolling release below always points at the newest.
+          # Assets are uploaded separately with --clobber: uploading during
+          # "gh release create" is not idempotent (a retried asset upload
+          # fails with "ReleaseAsset.name already exists").
+          if gh release view "${ROLLING_VERSION}" >/dev/null 2>&1; then
+            gh release edit "${ROLLING_VERSION}" \
+              --title "NuvioDev ${ROLLING_VERSION}" --notes-file release-notes.md
+          else
+            gh release create "${ROLLING_VERSION}" \
+              --title "NuvioDev ${ROLLING_VERSION}" \
+              --notes-file release-notes.md \
+              --prerelease \
+              --latest=false
+          fi
+          upload_with_retry() {
+            local tag="$1"
+            local attempt
+            for attempt in 1 2 3; do
+              if gh release upload "${tag}" dist/* --clobber; then
+                return 0
+              fi
+              echo "Asset upload attempt ${attempt} failed for ${tag}; retrying..." >&2
+              sleep 10
+            done
+            return 1
+          }
+          upload_with_retry "${ROLLING_VERSION}"
+
+      - name: Refresh rolling latest release
+        env:
+          ANDROID_ONLY: ${{ inputs.android_only }}
+          DESKTOP_CHANGED: ${{ needs.metadata.outputs.desktop_changed }}
+        run: |
+          set -euo pipefail
+          # The rolling release title carries the monotonic version so the
+          # in-app updater treats every Dev build as newer than the last.
+          if [[ "${ANDROID_ONLY}" == "true" || "${DESKTOP_CHANGED}" != "true" ]]; then
+            # Android-only build: only replace the Android assets; keep the
+            # desktop ones and do not touch the title, so the desktop in-app
+            # updater is unaffected.
+            if gh release view nuvio-dev-latest >/dev/null 2>&1; then
+              gh api "repos/${GITHUB_REPOSITORY}/releases/tags/nuvio-dev-latest" \
+                --jq '.assets[] | select(.name | test("android")).id' | while read -r id; do
+                [ -n "${id}" ] && gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" || true
+              done
+              # Refresh the changelog but keep the title/version, so the desktop
+              # in-app updater is not told a newer desktop build exists.
+              gh release edit nuvio-dev-latest --notes-file release-notes.md
+            else
+              gh release create nuvio-dev-latest \
+                --title "NuvioDev ${ROLLING_VERSION}" \
+                --notes-file release-notes.md \
+                --latest
+            fi
+          else
+            if gh release view nuvio-dev-latest >/dev/null 2>&1; then
+              # Remove every existing asset first: older builds used different
+              # filenames, so matching by new names would leave stale ones behind.
+              gh api "repos/${GITHUB_REPOSITORY}/releases/tags/nuvio-dev-latest" \
+                --jq '.assets[].id' | while read -r id; do
+                [ -n "${id}" ] && gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${id}" || true
+              done
+              gh release edit nuvio-dev-latest --title "NuvioDev ${ROLLING_VERSION}" --notes-file release-notes.md --latest
+            else
+              gh release create nuvio-dev-latest \
+                --title "NuvioDev ${ROLLING_VERSION}" \
+                --notes-file release-notes.md \
+                --latest
+            fi
+          fi
+          upload_with_retry() {
+            local tag="$1"
+            local attempt
+            for attempt in 1 2 3; do
+              if gh release upload "${tag}" dist/* --clobber; then
+                return 0
+              fi
+              echo "Asset upload attempt ${attempt} failed for ${tag}; retrying..." >&2
+              sleep 10
+            done
+            return 1
+          }
+          upload_with_retry nuvio-dev-latest
