@@ -42,8 +42,9 @@ val appVersionConfigFile = rootProject.file("iosApp/Configuration/Version.xcconf
 val releaseAppVersionName = providers.gradleProperty("nuvio.app.versionName").orNull
     ?: readXcconfigValue(appVersionConfigFile, "MARKETING_VERSION")
     ?: error("MARKETING_VERSION is missing from ${appVersionConfigFile.path}")
-val releaseAppVersionCode = readXcconfigValue(appVersionConfigFile, "CURRENT_PROJECT_VERSION")
-    ?.toIntOrNull()
+val releaseAppVersionCode = providers.gradleProperty("nuvio.app.versionCode").orNull?.toIntOrNull()
+    ?: readXcconfigValue(appVersionConfigFile, "CURRENT_PROJECT_VERSION")
+        ?.toIntOrNull()
     ?: error("CURRENT_PROJECT_VERSION is missing or invalid in ${appVersionConfigFile.path}")
 val requestedTaskNames = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
 val buildsReleaseApks = requestedTaskNames.any {
@@ -144,7 +145,21 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "../composeApp/proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("release")
+            // Fork/dev builds without a release keystore fall back to the debug
+            // keystore (valid for sideloading) so the release APK is installable
+            // instead of unsigned. Explicit "skipReleaseSigning" still allows a
+            // fully unsigned build when needed.
+            val skipReleaseSigning = providers.gradleProperty("nuvio.android.skipReleaseSigning")
+                .map(String::toBooleanStrict)
+                .getOrElse(false)
+            val hasReleaseKeystore = releaseKeystore != null && releaseStorePassword != null &&
+                releaseKeyAlias != null && releaseKeyPassword != null
+            when {
+                hasReleaseKeystore && !skipReleaseSigning ->
+                    signingConfig = signingConfigs.getByName("release")
+                !skipReleaseSigning ->
+                    signingConfig = signingConfigs.getByName("debug")
+            }
             ndk {
                 debugSymbolLevel = "FULL"
             }
