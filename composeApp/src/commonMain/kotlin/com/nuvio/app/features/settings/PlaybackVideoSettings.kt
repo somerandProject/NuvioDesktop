@@ -106,6 +106,15 @@ internal fun PlaybackVideoSettings(
                             isTablet = isTablet,
                             onCheckedChange = PlayerSettingsRepository::setTunnelingEnabled,
                         )
+                        SettingsGroupDivider(isTablet = isTablet)
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_playback_exo_force_highest_quality),
+                            description = stringResource(Res.string.settings_playback_exo_force_highest_quality_description),
+                            checked = settings.exoForceHighestQuality,
+                            enabled = exoOptionsEnabled,
+                            isTablet = isTablet,
+                            onCheckedChange = PlayerSettingsRepository::setExoForceHighestQuality,
+                        )
                     }
                 }
             }

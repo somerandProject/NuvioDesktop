@@ -477,6 +477,7 @@ private fun ExoPlayerSurface(
         effectiveDecoderPriority,
         initialPositionRequestKey,
         playerSettings.exoNativeMemoryEnabled,
+        playerSettings.exoForceHighestQuality,
         playerSettings.bufferEngineEnabled,
         playerSettings.minBufferMs,
         playerSettings.maxBufferMs,
@@ -537,6 +538,11 @@ private fun ExoPlayerSurface(
                 .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
             if (playerSettings.tunnelingEnabled) {
                 parameters = parameters.setTunnelingEnabled(true)
+            }
+            if (playerSettings.exoForceHighestQuality) {
+                parameters = parameters
+                    .clearVideoSizeConstraints()
+                    .setForceHighestSupportedBitrate(true)
             }
             val captioningManager = context.getSystemService(Context.CAPTIONING_SERVICE)
                 as? android.view.accessibility.CaptioningManager

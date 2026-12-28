@@ -45,6 +45,7 @@ internal actual object PlayerSettingsStorage {
     private const val holdToSpeedValueKey = "hold_to_speed_value"
     private const val playbackSpeedKey = "playback_speed"
     private const val rememberPlaybackSpeedKey = "remember_playback_speed"
+    private const val exoForceHighestQualityKey = "exo_force_highest_quality"
     private const val touchGesturesEnabledKey = "touch_gestures_enabled"
     private const val rememberBrightnessKey = "remember_brightness"
     private const val externalPlayerEnabledKey = "desktop_external_player_enabled"
@@ -143,6 +144,7 @@ internal actual object PlayerSettingsStorage {
         holdToSpeedValueKey,
         playbackSpeedKey,
         rememberPlaybackSpeedKey,
+        exoForceHighestQualityKey,
         nvidiaRtxSuperResolutionEnabledKey,
         nvidiaRtxHdrEnabledKey,
         touchGesturesEnabledKey,
@@ -301,6 +303,8 @@ internal actual object PlayerSettingsStorage {
     actual fun savePlaybackSpeed(speed: Float) = saveFloat(playbackSpeedKey, speed)
     actual fun loadRememberPlaybackSpeed(): Boolean? = loadBoolean(rememberPlaybackSpeedKey)
     actual fun saveRememberPlaybackSpeed(enabled: Boolean) = saveBoolean(rememberPlaybackSpeedKey, enabled)
+    actual fun loadExoForceHighestQuality(): Boolean? = loadBoolean(exoForceHighestQualityKey)
+    actual fun saveExoForceHighestQuality(enabled: Boolean) = saveBoolean(exoForceHighestQualityKey, enabled)
     actual fun loadTouchGesturesEnabled(): Boolean? = loadBoolean(touchGesturesEnabledKey)
     actual fun loadRememberBrightness(): Boolean? = loadBoolean(rememberBrightnessKey)
     actual fun saveTouchGesturesEnabled(enabled: Boolean) = saveBoolean(touchGesturesEnabledKey, enabled)
@@ -506,6 +510,7 @@ internal actual object PlayerSettingsStorage {
         loadHoldToSpeedValue()?.let { put(holdToSpeedValueKey, encodeSyncFloat(it)) }
         loadPlaybackSpeed()?.let { put(playbackSpeedKey, encodeSyncFloat(it)) }
         loadRememberPlaybackSpeed()?.let { put(rememberPlaybackSpeedKey, encodeSyncBoolean(it)) }
+        loadExoForceHighestQuality()?.let { put(exoForceHighestQualityKey, encodeSyncBoolean(it)) }
         loadTouchGesturesEnabled()?.let { put(touchGesturesEnabledKey, encodeSyncBoolean(it)) }
         loadRememberBrightness()?.let { put(rememberBrightnessKey, encodeSyncBoolean(it)) }
         loadExternalPlayerForwardSubtitles()?.let { put(externalPlayerForwardSubtitlesKey, encodeSyncBoolean(it)) }
@@ -611,6 +616,7 @@ internal actual object PlayerSettingsStorage {
         payload.decodeSyncFloat(holdToSpeedValueKey)?.let(::saveHoldToSpeedValue)
         payload.decodeSyncFloat(playbackSpeedKey)?.let(::savePlaybackSpeed)
         payload.decodeSyncBoolean(rememberPlaybackSpeedKey)?.let(::saveRememberPlaybackSpeed)
+        payload.decodeSyncBoolean(exoForceHighestQualityKey)?.let(::saveExoForceHighestQuality)
         payload.decodeSyncBoolean(touchGesturesEnabledKey)?.let(::saveTouchGesturesEnabled)
         payload.decodeSyncBoolean(rememberBrightnessKey)?.let(::saveRememberBrightness)
         payload.decodeSyncBoolean(externalPlayerForwardSubtitlesKey)?.let(::saveExternalPlayerForwardSubtitles)

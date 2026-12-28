@@ -35,6 +35,8 @@ internal expect object PlayerSettingsStorage {
     fun savePlaybackSpeed(speed: Float)
     fun loadRememberPlaybackSpeed(): Boolean?
     fun saveRememberPlaybackSpeed(enabled: Boolean)
+    fun loadExoForceHighestQuality(): Boolean?
+    fun saveExoForceHighestQuality(enabled: Boolean)
     fun loadTouchGesturesEnabled(): Boolean?
     fun saveTouchGesturesEnabled(enabled: Boolean)
     fun loadRememberBrightness(): Boolean?

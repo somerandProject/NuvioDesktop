@@ -44,6 +44,7 @@ data class PlayerSettingsUiState(
     val holdToSpeedValue: Float = 2f,
     val playbackSpeed: Float = 1f,
     val rememberPlaybackSpeed: Boolean = true,
+    val exoForceHighestQuality: Boolean = false,
     val touchGesturesEnabled: Boolean = true,
     val rememberBrightness: Boolean = false,
     val externalPlayerEnabled: Boolean = false,
@@ -172,6 +173,7 @@ object PlayerSettingsRepository {
     private var holdToSpeedValue = 2f
     private var playbackSpeed = 1f
     private var rememberPlaybackSpeed = true
+    private var exoForceHighestQuality = false
     private var touchGesturesEnabled = true
     private var rememberBrightness = false
     private var externalPlayerEnabled = false
@@ -284,6 +286,7 @@ object PlayerSettingsRepository {
         holdToSpeedValue = 2f
         playbackSpeed = 1f
         rememberPlaybackSpeed = true
+        exoForceHighestQuality = false
         touchGesturesEnabled = true
         rememberBrightness = false
         externalPlayerEnabled = false
@@ -392,6 +395,7 @@ object PlayerSettingsRepository {
         holdToSpeedValue = PlayerSettingsStorage.loadHoldToSpeedValue() ?: 2f
         playbackSpeed = PlayerSettingsStorage.loadPlaybackSpeed()?.let(::normalizePlaybackSpeed) ?: 1f
         rememberPlaybackSpeed = PlayerSettingsStorage.loadRememberPlaybackSpeed() ?: true
+        exoForceHighestQuality = PlayerSettingsStorage.loadExoForceHighestQuality() ?: false
         touchGesturesEnabled = PlayerSettingsStorage.loadTouchGesturesEnabled() ?: true
         rememberBrightness = PlayerSettingsStorage.loadRememberBrightness() ?: false
         externalPlayerEnabled = if (AppFeaturePolicy.externalPlayerSupported) {
@@ -674,6 +678,14 @@ object PlayerSettingsRepository {
         rememberPlaybackSpeed = enabled
         publish()
         PlayerSettingsStorage.saveRememberPlaybackSpeed(enabled)
+    }
+
+    fun setExoForceHighestQuality(enabled: Boolean) {
+        ensureLoaded()
+        if (exoForceHighestQuality == enabled) return
+        exoForceHighestQuality = enabled
+        publish()
+        PlayerSettingsStorage.saveExoForceHighestQuality(enabled)
     }
 
     fun setTouchGesturesEnabled(enabled: Boolean) {
@@ -1555,6 +1567,7 @@ object PlayerSettingsRepository {
             holdToSpeedValue = holdToSpeedValue,
             playbackSpeed = playbackSpeed,
             rememberPlaybackSpeed = rememberPlaybackSpeed,
+            exoForceHighestQuality = exoForceHighestQuality,
             touchGesturesEnabled = touchGesturesEnabled,
             rememberBrightness = rememberBrightness,
             externalPlayerEnabled = externalPlayerEnabled && AppFeaturePolicy.externalPlayerSupported,

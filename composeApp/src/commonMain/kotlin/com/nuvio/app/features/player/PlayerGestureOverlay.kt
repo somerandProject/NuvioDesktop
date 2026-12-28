@@ -111,7 +111,8 @@ private fun PlayerGestureFeedback(
                     val percent = (level * 100f).roundToInt()
                     Column(
                         modifier = Modifier
-                            .align(if (isBrightness) Alignment.CenterStart else Alignment.CenterEnd)
+                            // Show the indicator on the opposite edge from the swiping thumb.
+                            .align(if (isBrightness) Alignment.CenterEnd else Alignment.CenterStart)
                             .padding(horizontal = horizontalSafePadding + 8.dp)
                             .width(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
