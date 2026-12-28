@@ -28,8 +28,10 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.compose.ui.unit.dp
 import com.nuvio.app.core.deeplink.handleAppUrl
+import com.nuvio.app.core.diagnostics.DesktopLogWriter
 import com.nuvio.app.core.diagnostics.NativeCrashReporter
 import com.nuvio.app.core.diagnostics.SentryInitializer
+import com.nuvio.app.core.instance.DesktopSingleInstance
 import com.nuvio.app.core.storage.DesktopJnaBootstrap
 import com.nuvio.app.core.ui.NuvioTheme
 import com.nuvio.app.core.ui.ProvideDesktopWindowInsets
@@ -86,8 +88,12 @@ fun main(args: Array<String>) {
         runCatching { NativePlayerBridge.initGtkEarly() }
     }
     applyDesktopRendererPreference()
+    DesktopLogWriter.install()
     SentryInitializer.start()
     DesktopJnaBootstrap.configure()
+    if (!DesktopSingleInstance.acquire(args.toList())) {
+        return
+    }
     configureDesktopQuickJsLibrary()
     configureDesktopChrome()
     configureLinuxSwingGlobalsBeforeAwt()
@@ -183,6 +189,17 @@ fun main(args: Array<String>) {
                 WindowsAppShortcutIconUpdater.refreshCachedIcon(appIconState.selected)
             }
             LaunchedEffect(Unit) { MacAppIconUpdater.restoreAfterUpdate(appIconState.selected) }
+            LaunchedEffect(window) {
+                DesktopSingleInstance.incomingUrls.collect { url ->
+                    if (isDesktopAppUrl(url)) {
+                        handleAppUrl(url)
+                    }
+                    windowState.isMinimized = false
+                    window.isVisible = true
+                    window.toFront()
+                    window.requestFocus()
+                }
+            }
 
             LaunchedEffect(window) {
                 applyNativeDesktopWindowChrome(window)
