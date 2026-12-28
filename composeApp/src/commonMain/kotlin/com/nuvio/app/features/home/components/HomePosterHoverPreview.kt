@@ -56,8 +56,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.onPointerEvent
+import com.nuvio.app.core.ui.onMouseScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -383,7 +382,7 @@ private fun HomePosterHoverPreviewActiveHost(
                     modifier = Modifier
                         .platformTouchScroll()
                         .hoverable(previewInteractionSource)
-                        .onPointerEvent(PointerEventType.Scroll) {
+                        .onMouseScroll {
                             onPreviewDismissedByScrollChange(true)
                             previewVisible = false
                             onPopupMountedChange(false)
