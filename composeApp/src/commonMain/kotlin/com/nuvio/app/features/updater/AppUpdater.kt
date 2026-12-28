@@ -28,7 +28,6 @@ data class AppUpdate(
     val assetName: String,
     val assetUrl: String,
     val assetSizeBytes: Long?,
-    val assetSha256: String? = null,
 )
 
 data class AppUpdaterUiState(
@@ -217,7 +216,6 @@ class AppUpdaterController internal constructor(
             val result = AppUpdaterPlatform.downloadUpdateAsset(
                 assetUrl = update.assetUrl,
                 assetName = update.assetName,
-                expectedSha256 = update.assetSha256,
             ) { downloadedBytes, totalBytes ->
                 downloadContext.ensureActive()
                 val progress = if (totalBytes != null && totalBytes > 0L) {
@@ -240,11 +238,7 @@ class AppUpdaterController internal constructor(
                         errorMessage = null,
                     )
                 }
-                // Deliberately NOT auto-installing: the banner flips to
-                // "A new version is ready to install." with an Install button,
-                // so the app only closes once the user asks for it. Auto-launching
-                // the installer here killed the app the moment a download
-                // finished, which read as a crash when the install failed.
+                installDownloadedUpdate()
             }.onFailure { error ->
                 _uiState.update { state ->
                     state.copy(

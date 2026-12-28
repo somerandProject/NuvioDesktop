@@ -45,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,7 +64,6 @@ import nuvio.composeapp.generated.resources.action_close
 import nuvio.composeapp.generated.resources.action_continue
 import nuvio.composeapp.generated.resources.action_install
 import nuvio.composeapp.generated.resources.action_later
-import nuvio.composeapp.generated.resources.action_open_page
 import nuvio.composeapp.generated.resources.action_retry
 import nuvio.composeapp.generated.resources.action_update
 import nuvio.composeapp.generated.resources.updates_debug_test_complete
@@ -77,8 +75,6 @@ import nuvio.composeapp.generated.resources.updates_preparing_download
 import nuvio.composeapp.generated.resources.updates_release_notes
 import nuvio.composeapp.generated.resources.updates_title_allow_installs
 import nuvio.composeapp.generated.resources.updates_title_available
-import nuvio.composeapp.generated.resources.updates_whats_new_body
-import nuvio.composeapp.generated.resources.updates_whats_new_title
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -94,18 +90,9 @@ fun AppUpdaterHost(
 
     val state by controller.uiState.collectAsStateWithLifecycle()
     var showReleaseNotes by rememberSaveable { mutableStateOf(false) }
-    var whatsNewVersion by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(controller) {
         controller.ensureAutoCheckStarted()
-        // "What's new" once per version: when the running build differs from the
-        // last one the user has seen, surface a dialog (skipped while an update
-        // is already being offered, since that banner covers it).
-        val current = AppUpdaterPlatform.currentVersionName
-        if (current.isNotBlank() && AppUpdaterPlatform.getLastSeenVersion() != current) {
-            AppUpdaterPlatform.setLastSeenVersion(current)
-            whatsNewVersion = current
-        }
     }
     LaunchedEffect(state.update?.tag) {
         showReleaseNotes = false
@@ -166,38 +153,6 @@ fun AppUpdaterHost(
             onContinue = controller::resumeInstallation,
             onDismiss = controller::dismissDialog,
         )
-    }
-
-    whatsNewVersion?.let { version ->
-        WhatsNewDialog(
-            version = version,
-            onDismiss = { whatsNewVersion = null },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WhatsNewDialog(
-    version: String,
-    onDismiss: () -> Unit,
-) {
-    DialogSurface(
-        onDismissRequest = onDismiss,
-        title = stringResource(Res.string.updates_whats_new_title),
-    ) {
-        Text(
-            text = stringResource(Res.string.updates_whats_new_body, version),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        DialogButtons {
-            DialogButton(
-                text = stringResource(Res.string.action_close),
-                onClick = onDismiss,
-                style = DialogButtonStyle.Primary,
-            )
-        }
     }
 }
 
@@ -316,16 +271,6 @@ private fun AppUpdateBanner(
             }
 
             if (!state.isDownloading && !debugTestComplete) {
-                if (state.errorMessage != null && !update.releaseUrl.isNullOrBlank()) {
-                    val uriHandler = LocalUriHandler.current
-                    Button(
-                        onClick = { runCatching { uriHandler.openUri(update.releaseUrl!!) } },
-                        modifier = Modifier.heightIn(min = 40.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        Text(stringResource(Res.string.action_open_page))
-                    }
-                }
                 Button(
                     onClick = if (state.downloadedUpdatePath != null) onInstall else onDownload,
                     enabled = state.downloadedUpdatePath != null || state.isUpdateAvailable,

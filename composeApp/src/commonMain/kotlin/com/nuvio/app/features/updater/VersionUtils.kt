@@ -44,32 +44,23 @@ internal data class SemanticVersion(
 }
 
 internal object VersionUtils {
-    // Accepts 1, 1.2, or 1.2.3 (with optional -prerelease/+build metadata) so the
-    // fork can version itself as "0.1" while the upstream app keeps "x.y.z".
     private val versionPattern = Regex(
-        "^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?" +
+        "^(\\d+)\\.(\\d+)\\.(\\d+)" +
             "(?:-([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?" +
             "(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
     )
 
-    // Release labels may carry a human name ahead of the number, e.g.
-    // "NuvioDev 0.2", "NuvioDev-v0.2" or "nuvio-dev-0.2". Strip everything up to
-    // the first digit so fork/dev naming still yields a comparable version.
-    private val leadingLabelPattern = Regex("^.*?(?=\\d)")
-
     fun normalize(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
-        return raw.trim()
-            .removePrefix("v").removePrefix("V")
-            .replace(leadingLabelPattern, "")
+        return raw.trim().removePrefix("v").removePrefix("V")
     }
 
     fun parse(raw: String?): SemanticVersion? {
         val match = versionPattern.matchEntire(normalize(raw)) ?: return null
         return SemanticVersion(
             major = match.groupValues[1].toLongOrNull() ?: return null,
-            minor = match.groupValues[2].toLongOrNull() ?: 0L,
-            patch = match.groupValues[3].toLongOrNull() ?: 0L,
+            minor = match.groupValues[2].toLongOrNull() ?: return null,
+            patch = match.groupValues[3].toLongOrNull() ?: return null,
             prerelease = match.groupValues[4]
                 .takeIf(String::isNotEmpty)
                 ?.split('.')

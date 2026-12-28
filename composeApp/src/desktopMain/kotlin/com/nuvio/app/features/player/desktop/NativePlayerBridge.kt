@@ -1,11 +1,13 @@
 package com.nuvio.app.features.player.desktop
 
+import co.touchlab.kermit.Logger
 import com.nuvio.app.core.storage.DesktopCache
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
-internal fun interface NativePlayerEventSink {
+internal interface NativePlayerEventSink {
     fun onPlayerEvent(type: String, value: Double)
+    fun onPlayerLog(prefix: String, level: Int, text: String)
 }
 
 internal object NativePlayerBridge {
@@ -20,10 +22,28 @@ internal object NativePlayerBridge {
         "concrt140.dll",
         "WebView2Loader.dll",
     )
+    // Declared before loadFailure so the value recorded while loading is not reset by a later initializer.
+    @Volatile
+    var nativeLibraryDirectory: File? = null
+        private set
     private val preloadStarted = AtomicBoolean(false)
 
-    init {
+    private val log = Logger.withTag("NativePlayerBridge")
+
+    private val loadFailure: Throwable? = try {
         loadNativeLibrary()
+        null
+    } catch (error: Throwable) {
+        log.e(error) { "native player library failed to load" }
+        error
+    }
+
+    fun ensureLoaded() {
+        val failure = loadFailure ?: return
+        throw IllegalStateException(
+            "Native player failed to load: ${failure.javaClass.simpleName}: ${failure.message}",
+            failure,
+        )
     }
 
     /**
@@ -38,11 +58,14 @@ internal object NativePlayerBridge {
         hostViewPtr: Long,
         sourceUrl: String,
         headerLines: Array<String>,
+        lavfOptions: String,
         playWhenReady: Boolean,
         initialPositionMs: Long,
+        initialProgressFraction: Float,
         controlsPageUrl: String,
         decoderPriority: Int,
         nvidiaRtxSuperResolutionEnabled: Boolean,
+        nvidiaRtxHdrEnabled: Boolean,
         eventSink: NativePlayerEventSink,
     ): Long
 
@@ -77,7 +100,9 @@ internal object NativePlayerBridge {
     external fun speed(handle: Long): Float
     external fun audioTracksJson(handle: Long): String
     external fun subtitleTracksJson(handle: Long): String
+    external fun stringProperty(handle: Long, name: String): String
     external fun selectAudioTrack(handle: Long, trackId: Int)
+    external fun setAudioLanguages(handle: Long, languages: String)
     external fun selectSubtitleTrack(handle: Long, trackId: Int)
     external fun addSubtitleUrl(handle: Long, url: String)
     external fun clearExternalSubtitles(handle: Long)
@@ -97,8 +122,10 @@ internal object NativePlayerBridge {
         width: Int,
         height: Int,
     )
+    external fun macosVideoApplications(): Array<String>
     external fun setMacosWindowFullscreen(windowViewPtr: Long, fullscreen: Boolean)
 
+    external fun setSubtitleVisible(handle: Long, visible: Boolean)
     external fun setSubtitleDelayMs(handle: Long, delayMs: Int)
     external fun applySubtitleStyle(
         handle: Long,
@@ -112,11 +139,19 @@ internal object NativePlayerBridge {
         useLibass: Boolean,
         stripSdh: Boolean,
     )
+    external fun setSubtitleAppearance(
+        handle: Long,
+        font: String,
+        fontsDir: String,
+        shadowColor: String,
+        shadowOffset: Float,
+        shadowBlur: Float,
+    )
     external fun warmupWebView2(controlsPageUrl: String): Boolean
     external fun shutdownWebView2Warmup()
     external fun setWindowsDisplaySleepInhibited(inhibited: Boolean): Boolean
 
-    val controlsPageUrl: String by lazy { controlsPageAssets.url }
+    val controlsPageUrl: String get() = controlsPageAssets.url
     private val controlsPageAssets: ControlsPageAssets by lazy { exportControlsPageAssets() }
 
     fun preloadAsync() {
@@ -166,12 +201,14 @@ internal object NativePlayerBridge {
         findPackagedApplicationLibrary(platformDir, libraryName)?.let { packagedLibrary ->
             loadNativeRuntimeDependencies(platform, packagedLibrary.parentFile)
             System.load(packagedLibrary.absolutePath)
+            nativeLibraryDirectory = packagedLibrary.parentFile
             return
         }
         findLocalBuildLibrary(platformDir, libraryName)?.let { localLibrary ->
             copyLocalRuntimeResources(platformDir, localLibrary.parentFile)
             loadNativeRuntimeDependencies(platform, localLibrary.parentFile)
             System.load(localLibrary.absolutePath)
+            nativeLibraryDirectory = localLibrary.parentFile
             return
         }
 
@@ -184,6 +221,7 @@ internal object NativePlayerBridge {
         val directory = DesktopCache.installVersionedResources("native-player-bridge/$platformDir", resources).toFile()
         loadNativeRuntimeDependencies(platform, directory)
         System.load(directory.resolve(libraryName).absolutePath)
+        nativeLibraryDirectory = directory
     }
 
     private fun findPackagedApplicationLibrary(platformDir: String, libraryName: String): File? {
@@ -200,7 +238,8 @@ internal object NativePlayerBridge {
         windowsNativeRuntimeDependencyNames.forEach { name ->
             val dependency = directory.resolve(name)
             if (dependency.exists()) {
-                System.load(dependency.absolutePath)
+                runCatching { System.load(dependency.absolutePath) }
+                    .onFailure { error -> log.w(error) { "skipping runtime dependency $name" } }
             }
         }
     }
@@ -286,6 +325,8 @@ internal object NativePlayerBridge {
                 .replace("/* __NUVIO_PLAYER_FONT_FACES__ */", nativePlayerFontFaces())
                 .toByteArray(Charsets.UTF_8),
             "controls.js" to readResourceBytes("/player-ui/controls.js"),
+            "party.css" to readResourceBytes("/player-ui/party.css"),
+            "party.js" to readResourceBytes("/player-ui/party.js"),
             "loading-indicator.js" to readResourceBytes("/player-ui/loading-indicator.js"),
             "fonts/jetbrains_sans_regular.ttf" to readResourceBytes(
                 "/composeResources/nuvio.composeapp.generated.resources/font/jetbrains_sans_regular.ttf",

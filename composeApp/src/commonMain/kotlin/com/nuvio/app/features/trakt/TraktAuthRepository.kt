@@ -32,7 +32,6 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
@@ -72,6 +71,7 @@ object TraktAuthRepository : TrackingAuthProvider {
             TrackingCapability.SCROBBLE,
             TrackingCapability.COMMENTS,
             TrackingCapability.RECOMMENDATIONS,
+            TrackingCapability.RATINGS,
         ),
     )
 
@@ -105,7 +105,6 @@ object TraktAuthRepository : TrackingAuthProvider {
 
     override fun clearLocalState() {
         devicePollingJob?.cancel()
-        TraktWatchedShowSnapshotRepository.clear()
         hasLoaded = false
         currentProfileId = 1
         profileGeneration += 1L
@@ -601,6 +600,8 @@ object TraktAuthRepository : TrackingAuthProvider {
             expiresIn = parsed.expiresIn,
         )
         persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
         refreshUserSettings(profileId)
         publish(
             isLoading = false,
@@ -636,6 +637,8 @@ object TraktAuthRepository : TrackingAuthProvider {
 
         authState = TraktAuthState()
         persist(profileId)
+        TraktSyncRepository.clearCurrentProfile()
+        TraktLibraryRepository.clearCurrentProfile()
         publish(
             isLoading = false,
             statusMessage = localizedString(Res.string.trakt_disconnected_status),
@@ -963,10 +966,4 @@ private data class TraktUserDto(
 private data class TraktUserIdsDto(
     val slug: String? = null,
 )
-    // Resource lookups are suspend-only; caching after the first blocking
-    // fetch keeps the device-polling loop from re-running runBlocking on
-    // every publish call.
-    private val localizedStringCache = ConcurrentHashMap<StringResource, String>()
-
-    private fun localizedString(resource: StringResource): String =
-        localizedStringCache.getOrPut(resource) { runBlocking { getString(resource) } }
+    private fun localizedString(resource: StringResource): String = runBlocking { getString(resource) }

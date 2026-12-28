@@ -1,24 +1,38 @@
 package com.nuvio.app.features.player
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import co.touchlab.kermit.Logger
-import com.nuvio.app.core.ui.NuvioToastController
-import com.nuvio.app.core.ui.blockMouseBackForwardButtons
+import com.nuvio.app.core.ui.LocalFold
+import com.nuvio.app.controller.ControllerDirection
+import com.nuvio.app.controller.ControllerEvent
+import com.nuvio.app.controller.ControllerFocusEngine
+import com.nuvio.app.controller.XboxButton
+import com.nuvio.app.controller.audio.ControllerSoundPlayer
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.isDesktop
 import com.nuvio.app.features.details.MetaDetailsRepository
@@ -27,12 +41,6 @@ import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.p2p.P2pStreamingEngine
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watchprogress.WatchProgressRepository
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineExceptionHandler
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.compose_player_airs_prefix
 import nuvio.composeapp.generated.resources.compose_player_downloaded
@@ -51,8 +59,6 @@ import nuvio.composeapp.generated.resources.parental_severity_severe
 import nuvio.composeapp.generated.resources.parental_violence
 import nuvio.composeapp.generated.resources.compose_player_tba
 import org.jetbrains.compose.resources.stringResource
-
-private val playerScopeLog = Logger.withTag("PlayerScreen")
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -87,42 +93,103 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
 
     val runtime = remember { PlayerScreenRuntime(args) }
     runtime.args = args
+    val controllerScope = rememberCoroutineScope()
+
+    // While the player is on screen, keyboard arrows and the gamepad drive playback (seek, volume,
+    // play/pause, modals) instead of moving focus around the hidden app shell behind it.
+    DisposableEffect(runtime, controllerScope) {
+        PlayerControllerBridge.register(controllerScope) { command ->
+            runtime.handlePlayerControllerCommand(command)
+        }
+        ControllerFocusEngine.setPlayerEventHandler { event ->
+            when (event) {
+                is ControllerEvent.Navigate -> {
+                    val handled = when (event.direction) {
+                        ControllerDirection.Left -> PlayerControllerBridge.dispatch(PlayerCommand.SeekBack)
+                        ControllerDirection.Right -> PlayerControllerBridge.dispatch(PlayerCommand.SeekForward)
+                        ControllerDirection.Up -> PlayerControllerBridge.dispatch(PlayerCommand.VolumeUp)
+                        ControllerDirection.Down -> PlayerControllerBridge.dispatch(PlayerCommand.VolumeDown)
+                    }
+                    if (handled) ControllerSoundPlayer.playNavigate()
+                    handled
+                }
+                is ControllerEvent.ButtonPressed -> when (event.button) {
+                    XboxButton.A -> PlayerControllerBridge.dispatch(PlayerCommand.TogglePlayback)
+                    XboxButton.B -> PlayerControllerBridge.dispatch(PlayerCommand.Back)
+                    XboxButton.X -> PlayerControllerBridge.dispatch(PlayerCommand.Audio)
+                    XboxButton.Y -> PlayerControllerBridge.dispatch(PlayerCommand.Subtitles)
+                    XboxButton.LB, XboxButton.LT -> PlayerControllerBridge.dispatch(PlayerCommand.SeekBack)
+                    XboxButton.RB, XboxButton.RT -> PlayerControllerBridge.dispatch(PlayerCommand.SeekForward)
+                    XboxButton.Menu -> PlayerControllerBridge.dispatch(PlayerCommand.Episodes)
+                    XboxButton.View -> PlayerControllerBridge.dispatch(PlayerCommand.Sources)
+                    else -> false
+                }
+                else -> false
+            }
+        }
+        onDispose {
+            ControllerFocusEngine.setPlayerEventHandler(null)
+            PlayerControllerBridge.register(null, null)
+        }
+    }
+
+    // The engine publishes a playback snapshot every 250ms. Reading the raw snapshot from this
+    // scope would recompose the whole player subtree four times per second, so the values
+    // below are exposed through derived states that only change when the values do.
+    val isPlaying by remember(runtime) {
+        derivedStateOf { runtime.playbackSnapshot.isPlaying }
+    }
+    val videoSize by remember(runtime) {
+        derivedStateOf {
+            IntSize(runtime.playbackSnapshot.videoWidth, runtime.playbackSnapshot.videoHeight)
+        }
+    }
+    val keepScreenAwake by remember(runtime) {
+        derivedStateOf {
+            runtime.errorMessage == null &&
+                (runtime.playbackSnapshot.isPlaying ||
+                    (runtime.shouldPlay && runtime.playbackSnapshot.isLoading))
+        }
+    }
 
     BoxWithConstraints(
         modifier = args.modifier
             .fillMaxSize()
             .background(Color.Black)
-            .blockMouseBackForwardButtons(),
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press) {
+                            if (event.button == PointerButton.Back) {
+                                event.changes.forEach { it.consume() }
+                            } else if (event.button == PointerButton.Forward) {
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                }
+            },
     ) {
         val density = LocalDensity.current
         val horizontalSafePadding = playerHorizontalSafePadding()
-        val metrics = remember(maxWidth) { PlayerLayoutMetrics.fromWidth(maxWidth) }
+        val isInPip = rememberIsInPictureInPicture()
+        val dockPartyPanel = LocalFold.current == null && !isInPip && maxWidth > maxHeight
+        val partyPanelWidth = if (dockPartyPanel) minOf(420.dp, maxWidth * 0.45f) else 420.dp
+        val animatedPartyPanelInset by animateDpAsState(
+            targetValue = if (runtime.showPartyPanel && dockPartyPanel) partyPanelWidth else 0.dp,
+            animationSpec = tween(if (runtime.showPartyPanel) 250 else 200),
+            label = "partyPanelInset",
+        )
+        val partyPanelInset = if (dockPartyPanel && !isDesktop) animatedPartyPanelInset else 0.dp
+        val playerWidth = maxWidth - partyPanelInset
+        val metrics = remember(playerWidth) { PlayerLayoutMetrics.fromWidth(playerWidth) }
 
-        // The player launches many coroutines (autoplay handoff, source swaps,
-        // track refresh, progress persistence). A bare rememberCoroutineScope()
-        // lets any uncaught child exception kill the whole app on Android.
-        // A supervisor scope with an exception handler degrades that to a logged,
-        // surfaced failure instead of a force close.
-        val playerScope = remember {
-            CoroutineScope(
-                Dispatchers.Main + SupervisorJob() + CoroutineExceptionHandler { _, error ->
-                    if (error is CancellationException) return@CoroutineExceptionHandler
-                    playerScopeLog.e("Unhandled player coroutine failure", error)
-                    NuvioToastController.show(
-                        error.message?.takeIf { it.isNotBlank() }
-                            ?: error::class.simpleName
-                            ?: "Playback error",
-                    )
-                },
-            )
-        }
-        DisposableEffect(Unit) {
-            onDispose { playerScope.cancel() }
-        }
-        runtime.scope = playerScope
+        runtime.scope = rememberCoroutineScope()
         runtime.hapticFeedback = LocalHapticFeedback.current
         runtime.gestureController = rememberPlayerGestureController(
-            restoreBrightness = playerSettingsUiState.touchGesturesEnabled,
+            touchGesturesEnabled = playerSettingsUiState.touchGesturesEnabled,
+            rememberBrightness = playerSettingsUiState.rememberBrightness,
         )
         runtime.playerSettingsUiState = playerSettingsUiState
         runtime.p2pSettingsUiState = p2pSettingsUiState
@@ -148,6 +215,15 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         runtime.sideGestureSystemEdgeExclusionPx = with(density) {
             PlayerSideGestureSystemEdgeExclusion.toPx()
         }
+        // Left/right system gesture insets are only non-zero when the device uses
+        // gesture navigation, so this keeps the edge back swipe working there and
+        // changes nothing for 3-button navigation.
+        val systemGestureInsets = WindowInsets.systemGestures
+        val layoutDirection = LocalLayoutDirection.current
+        runtime.horizontalSeekSystemEdgeExclusionPx = maxOf(
+            systemGestureInsets.getLeft(density, layoutDirection),
+            systemGestureInsets.getRight(density, layoutDirection),
+        ).toFloat()
         runtime.resizeModeFitLabel = stringResource(Res.string.compose_player_resize_fit)
         runtime.resizeModeFillLabel = stringResource(Res.string.compose_player_resize_fill)
         runtime.resizeModeZoomLabel = stringResource(Res.string.compose_player_resize_zoom)
@@ -179,18 +255,16 @@ internal fun PlayerScreenContent(args: PlayerScreenArgs) {
         }
         runtime.resetIdentityStateIfNeeded()
 
-        val keepScreenAwake = runtime.errorMessage == null &&
-            (runtime.playbackSnapshot.isPlaying ||
-                (runtime.shouldPlay && runtime.playbackSnapshot.isLoading))
         EnterImmersivePlayerMode(keepScreenAwake = keepScreenAwake)
         ManagePlayerPictureInPicture(
-            isPlaying = runtime.playbackSnapshot.isPlaying,
-            videoSize = IntSize(
-                runtime.playbackSnapshot.videoWidth,
-                runtime.playbackSnapshot.videoHeight,
-            ),
+            isPlaying = isPlaying,
+            videoSize = videoSize,
         )
         runtime.BindPlayerRuntimeEffects()
-        runtime.RenderPlayerRuntimeUi()
+        runtime.RenderPlayerRuntimeUi(
+            partyPanelWidth = partyPanelWidth,
+            partyPanelInset = partyPanelInset,
+            dockPartyPanel = dockPartyPanel,
+        )
     }
 }

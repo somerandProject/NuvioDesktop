@@ -58,11 +58,15 @@ internal fun PlayerScreenRuntime.refreshAudioTracksIfChanged() {
         refreshTracks()
         return
     }
-    audioTracksSteadyPollTicks += 1
-    val pollDue = audioTracks.isEmpty() || audioTracksSteadyPollTicks >= 4
-    if (!pollDue) return
-    audioTracksSteadyPollTicks = 0
-    if (controller.getAudioTracks() != audioTracks) {
+    val tracks = controller.getAudioTracks()
+    val subTracks = controller.getSubtitleTracks()
+    // The engine caches its track list, so the same instance means nothing changed.
+    val audioChanged = tracks !== audioTracks && tracks != audioTracks
+    val subsChanged = subTracks !== subtitleTracks && (
+        subtitleTracksStructureKey(subTracks) != subtitleTracksStructureKey(subtitleTracks) ||
+            (!useCustomSubtitles && subTracks != subtitleTracks)
+        )
+    if (audioChanged || subsChanged) {
         refreshTracks()
     }
 }

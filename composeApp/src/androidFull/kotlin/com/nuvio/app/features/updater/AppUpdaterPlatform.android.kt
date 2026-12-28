@@ -33,12 +33,6 @@ actual object AppUpdaterPlatform {
         AndroidAppUpdaterPlatform.setIgnoredTag(tag)
     }
 
-    actual fun getLastSeenVersion(): String? = AndroidAppUpdaterPlatform.getLastSeenVersion()
-
-    actual fun setLastSeenVersion(version: String) {
-        AndroidAppUpdaterPlatform.setLastSeenVersion(version)
-    }
-
     actual fun getUpdateChannel(): String? = AndroidAppUpdaterPlatform.getUpdateChannel()
 
     actual fun setUpdateChannel(channel: String) {
@@ -52,7 +46,6 @@ actual object AppUpdaterPlatform {
     actual suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,
-        expectedSha256: String?,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     ): Result<String> = AndroidAppUpdaterPlatform.downloadUpdateAsset(assetUrl, assetName, onProgress)
 

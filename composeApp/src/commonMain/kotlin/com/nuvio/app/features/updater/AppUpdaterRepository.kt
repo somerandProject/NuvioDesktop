@@ -27,7 +27,6 @@ internal data class GitHubAssetDto(
     @SerialName("browser_download_url") val browserDownloadUrl: String,
     val size: Long? = null,
     @SerialName("content_type") val contentType: String? = null,
-    val digest: String? = null,
 )
 
 internal class NoChannelReleaseException : IllegalStateException()
@@ -37,21 +36,7 @@ internal data class AppUpdateAssetCandidate(
     val downloadUrl: String,
     val size: Long? = null,
     val contentType: String? = null,
-    val sha256: String? = null,
 )
-
-// GitHub reports release-asset digests as "<algorithm>:<hex>"; anything else
-// (missing, unprefixed, unknown algorithm) is treated as unverifiable so the
-// download never fails on a release that simply does not carry a digest.
-internal fun parseGitHubAssetDigest(digest: String?): String? =
-    digest
-        ?.takeIf { it.startsWith("sha256:", ignoreCase = true) }
-        ?.substringAfter(':')
-        ?.trim()
-        ?.lowercase()
-        ?.takeIf { hex ->
-            hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }
-        }
 
 internal fun selectBestUpdateAsset(
     assets: List<AppUpdateAssetCandidate>,
@@ -139,18 +124,12 @@ internal object AppUpdaterRepository {
                         downloadUrl = candidate.browserDownloadUrl,
                         size = candidate.size,
                         contentType = candidate.contentType,
-                        sha256 = parseGitHubAssetDigest(candidate.digest),
                     )
                 },
                 selector = selector,
             ) ?: return@firstNotNullOfOrNull null
             val tag = if (channel == UpdateChannel.ALL_RELEASES) {
-                // Prefer a parseable version so "newer" comparisons and the
-                // ignore-version key work. Rolling fork releases use a tag like
-                // "nuvio-dev-latest" and carry the version in the release name.
-                release.tagName?.takeIf { VersionUtils.parse(it) != null }
-                    ?: release.name?.takeIf { VersionUtils.parse(it) != null }
-                    ?: release.tagName?.takeIf(String::isNotBlank)
+                release.tagName?.takeIf(String::isNotBlank)
                     ?: release.name?.takeIf(String::isNotBlank)
                     ?: return@firstNotNullOfOrNull null
             } else {
@@ -165,7 +144,6 @@ internal object AppUpdaterRepository {
                 assetName = asset.name,
                 assetUrl = asset.downloadUrl,
                 assetSizeBytes = asset.size,
-                assetSha256 = asset.sha256,
             )
         }
     }
