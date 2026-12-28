@@ -73,6 +73,9 @@ internal fun selectBestUpdateAsset(
 }
 
 internal object AppUpdaterRepository {
+    private const val rollingLatestManifestTag = "nuvio-dev-latest"
+    private const val rollingLatestManifestAsset = "latest.json"
+
     private val json = Json {
         ignoreUnknownKeys = true
         isLenient = true
@@ -80,6 +83,14 @@ internal object AppUpdaterRepository {
 
     suspend fun getLatestChannelUpdate(channel: UpdateChannel): Result<AppUpdate> = runCatching {
         val source = AppUpdaterPlatform.releaseSource
+        val supportedAbis = AppUpdaterPlatform.getSupportedAbis()
+        val selector = AppUpdaterPlatform.assetSelector
+
+        if (channel == UpdateChannel.ALL_RELEASES) {
+            val manifestUpdate = fetchRollingManifestUpdate(source, channel, supportedAbis, selector)
+            if (manifestUpdate != null) return@runCatching manifestUpdate
+        }
+
         val response = httpRequestRaw(
             method = "GET",
             url = "https://api.github.com/repos/${source.owner}/${source.repo}/${releasePath(channel)}",
@@ -97,10 +108,45 @@ internal object AppUpdaterRepository {
         selectUpdate(
             responseBody = response.body,
             channel = channel,
-            supportedAbis = AppUpdaterPlatform.getSupportedAbis(),
-            selector = AppUpdaterPlatform.assetSelector,
+            supportedAbis = supportedAbis,
+            selector = selector,
         )
             ?: throw NoChannelReleaseException()
+    }
+
+    // Reads release metadata from GitHub's release asset CDN instead of
+    // api.github.com so shared/CGNAT IPs never hit the 60 req/hr 403 limit.
+    private suspend fun fetchRollingManifestUpdate(
+        source: AppUpdateReleaseSource,
+        channel: UpdateChannel,
+        supportedAbis: List<String>,
+        selector: AppUpdateAssetSelector,
+    ): AppUpdate? {
+        val manifestUrl =
+            "https://github.com/${source.owner}/${source.repo}/releases/download/$rollingLatestManifestTag/$rollingLatestManifestAsset"
+        val response = runCatching {
+            httpRequestRaw(
+                method = "GET",
+                url = manifestUrl,
+                headers = mapOf(
+                    "Accept" to "application/json",
+                    "User-Agent" to source.userAgent,
+                ),
+                body = "",
+            )
+        }.onFailure {
+            currentCoroutineContext().ensureActive()
+        }.getOrNull() ?: return null
+        currentCoroutineContext().ensureActive()
+        if (response.status !in 200..299) return null
+        return runCatching {
+            selectUpdateFromSingleRelease(
+                responseBody = response.body,
+                channel = channel,
+                supportedAbis = supportedAbis,
+                selector = selector,
+            )
+        }.getOrNull()
     }
 
     internal fun releasePath(channel: UpdateChannel): String = when (channel) {
@@ -108,6 +154,23 @@ internal object AppUpdaterRepository {
         UpdateChannel.BETA -> "releases?per_page=100"
         UpdateChannel.ALL_RELEASES -> "releases?per_page=20"
     }
+
+    internal fun selectUpdateFromSingleRelease(
+        responseBody: String,
+        channel: UpdateChannel,
+        supportedAbis: List<String>,
+        selector: AppUpdateAssetSelector = AppUpdateAssetSelector(
+            fileExtensions = listOf(".apk"),
+            contentTypes = listOf("application/vnd.android.package-archive"),
+            preferredNameFragments = supportedAbis,
+            fallbackNameFragments = listOf("universal", "all"),
+        ),
+    ): AppUpdate? = selectUpdateFromReleases(
+        releases = listOf(json.decodeFromString<GitHubReleaseDto>(responseBody)),
+        channel = channel,
+        supportedAbis = supportedAbis,
+        selector = selector,
+    )
 
     internal fun selectUpdate(
         responseBody: String,
@@ -125,6 +188,25 @@ internal object AppUpdaterRepository {
             UpdateChannel.BETA, UpdateChannel.ALL_RELEASES ->
                 json.decodeFromString<List<GitHubReleaseDto>>(responseBody)
         }
+        return selectUpdateFromReleases(
+            releases = releases,
+            channel = channel,
+            supportedAbis = supportedAbis,
+            selector = selector,
+        )
+    }
+
+    internal fun selectUpdateFromReleases(
+        releases: List<GitHubReleaseDto>,
+        channel: UpdateChannel,
+        supportedAbis: List<String>,
+        selector: AppUpdateAssetSelector = AppUpdateAssetSelector(
+            fileExtensions = listOf(".apk"),
+            contentTypes = listOf("application/vnd.android.package-archive"),
+            preferredNameFragments = supportedAbis,
+            fallbackNameFragments = listOf("universal", "all"),
+        ),
+    ): AppUpdate? {
         val eligibleReleases = ReleaseSelector.eligibleReleases(releases, channel)
         return eligibleReleases.firstNotNullOfOrNull { release ->
             val asset = selectBestUpdateAsset(

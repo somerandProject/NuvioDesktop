@@ -614,3 +614,22 @@ jobs:
             return 1
           }
           upload_with_retry nuvio-dev-latest
+
+          # Publish a CDN-hosted release manifest so the in-app updater reads
+          # latest metadata from github.com/releases/download without hitting
+          # api.github.com's 60 req/hr unauthenticated 403 rate limit.
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/nuvio-dev-latest" \
+            --jq '.assets |= map(select(.name != "latest.json"))' > latest.json
+          uploaded=false
+          for attempt in 1 2 3; do
+            if gh release upload nuvio-dev-latest latest.json --clobber; then
+              uploaded=true
+              break
+            fi
+            echo "latest.json upload attempt ${attempt} failed; retrying..." >&2
+            sleep 10
+          done
+          if [[ "${uploaded}" != "true" ]]; then
+            echo "Failed to upload latest.json to nuvio-dev-latest." >&2
+            exit 1
+          fi

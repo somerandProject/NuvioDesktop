@@ -92,6 +92,53 @@ class AppUpdaterRepositoryTest {
         )
     }
 
+    @Test
+    fun rollingManifestSelectsVersionFromNameAndMatchesPlatformAssetWithDigest() {
+        val msiDigest = "a".repeat(64)
+        val apkDigest = "b".repeat(64)
+        val response = """{
+            "tag_name": "nuvio-dev-latest",
+            "name": "NuvioDev 0.4-alpha.63",
+            "body": "Notes",
+            "assets": [
+                {
+                    "name": "NuvioDev-0.4-alpha.63-windows-x64.msi",
+                    "browser_download_url": "https://example.com/nuvio.msi",
+                    "size": 12345,
+                    "digest": "sha256:$msiDigest"
+                },
+                {
+                    "name": "NuvioDev-0.4-alpha.63-android-arm64-v8a.apk",
+                    "browser_download_url": "https://example.com/nuvio.apk",
+                    "size": 67890,
+                    "digest": "sha256:$apkDigest"
+                }
+            ]
+        }"""
+
+        val windowsUpdate = AppUpdaterRepository.selectUpdateFromSingleRelease(
+            responseBody = response,
+            channel = UpdateChannel.ALL_RELEASES,
+            supportedAbis = emptyList(),
+            selector = AppUpdateAssetSelector(
+                fileExtensions = listOf(".msi", ".exe"),
+                preferredNameFragments = listOf("x64", "windows"),
+            ),
+        )
+        assertEquals("NuvioDev 0.4-alpha.63", windowsUpdate?.tag)
+        assertEquals("NuvioDev-0.4-alpha.63-windows-x64.msi", windowsUpdate?.assetName)
+        assertEquals(msiDigest, windowsUpdate?.assetSha256)
+
+        val androidUpdate = AppUpdaterRepository.selectUpdateFromSingleRelease(
+            responseBody = response,
+            channel = UpdateChannel.ALL_RELEASES,
+            supportedAbis = listOf("arm64-v8a"),
+        )
+        assertEquals("NuvioDev 0.4-alpha.63", androidUpdate?.tag)
+        assertEquals("NuvioDev-0.4-alpha.63-android-arm64-v8a.apk", androidUpdate?.assetName)
+        assertEquals(apkDigest, androidUpdate?.assetSha256)
+    }
+
     private fun select(response: String, channel: UpdateChannel): AppUpdate? =
         AppUpdaterRepository.selectUpdate(response, channel, listOf("arm64-v8a"))
 }
