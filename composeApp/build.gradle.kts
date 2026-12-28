@@ -1755,6 +1755,8 @@ fun publishWindowsMsiOutput(release: Boolean) {
             "-File", windowsInstallerDir.file("prepare-msi.ps1").asFile.absolutePath,
             "-Msi", defaultMsi.absolutePath,
             "-UpgradeDll", windowsUpgradeDll.get().asFile.absolutePath,
+            "-UpgradeCode", "{${desktopUpgradeUuid.uppercase()}}",
+            "-PackageName", desktopPackageName,
         ).redirectErrorStream(true).start()
         process.inputStream.bufferedReader().useLines { lines -> lines.forEach { logger.lifecycle(it) } }
         val exitCode = process.waitFor()
