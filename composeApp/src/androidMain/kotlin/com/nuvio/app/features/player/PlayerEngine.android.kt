@@ -2020,6 +2020,10 @@ private class NuvioLibmpvView(
     /** mpv has opened the current file and read its tracks. */
     @Volatile
     private var fileLoaded = false
+    @Volatile
+    private var cachedVideoWidth = 0
+    @Volatile
+    private var cachedVideoHeight = 0
     private val startupAttemptId = AtomicInteger(0)
     @Volatile
     private var latestAudioTracks: List<LibmpvTrack> = emptyList()
@@ -2087,10 +2091,21 @@ private class NuvioLibmpvView(
 
     override fun initOptions() {
         mpv.command("apply-profile", "fast")
-        mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "auto" else "no")
+        // Prefer zero-copy MediaCodec surface decoding, falling back to mediacodec-copy
+        // only when needed so high-bitrate streams stay off the CPU.
+        mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "mediacodec,mediacodec-copy" else "no")
+        mpv.setOptionString("hwdec-codecs", "all")
         if (yuv420pEnabled) {
             mpv.setOptionString("vf", "format=yuv420p")
         }
+        mpv.setOptionString("framedrop", "vo")
+        mpv.setOptionString("audio-buffer", "0.25")
+        mpv.setOptionString("vd-lavc-threads", "0")
+        mpv.setOptionString("vd-lavc-fast", "yes")
+        mpv.setOptionString("dither-depth", "no")
+        mpv.setOptionString("deband", "no")
+        mpv.setOptionString("cache-pause-initial", "yes")
+        mpv.setOptionString("cache-pause-wait", "1")
         mpv.setOptionString("msg-level", "all=warn")
         mpv.setOptionString("user-agent", PlayerPlaybackNetworking.DEFAULT_USER_AGENT)
         // Android has no youtube-dl, so mpv's fallback to it can only fail and bury the real error.
@@ -2101,7 +2116,7 @@ private class NuvioLibmpvView(
         mpv.setOptionString("demuxer-max-back-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-back-bytes")
         // Room above 100% for the player's amplification (+10 dB is about 316%).
         mpv.setOptionString("volume-max", "$LIBMPV_MAX_VOLUME_PERCENT").logIfMpvError("volume-max")
-        mpv.setOptionString("vd-lavc-film-grain", "cpu")
+        mpv.setOptionString("vd-lavc-film-grain", "auto")
         mpv.setOptionString("sub-ass-override", "no")
         mpv.setPropertyBoolean("keep-open", true)
         mpv.setPropertyBoolean("input-default-bindings", true)
@@ -2251,6 +2266,8 @@ private class NuvioLibmpvView(
 
     fun onFileStarted() {
         fileLoaded = false
+        cachedVideoWidth = 0
+        cachedVideoHeight = 0
         startupAttemptId.incrementAndGet()
     }
 
@@ -2347,24 +2364,36 @@ private class NuvioLibmpvView(
         val durationMs = mpv.getPropertyDouble("duration").toMillis()
         val positionMs = mpv.getPropertyDouble("time-pos")
             ?.let { timePos ->
-                mpvPlaybackPositionSec(
-                    timePosSec = timePos,
-                    audioPtsSec = mpv.getPropertyDouble("audio-pts"),
-                    seeking = seeking,
-                    audioDelaySec = mpv.getPropertyDouble("audio-delay") ?: 0.0,
-                )
+                if (seeking) {
+                    timePos
+                } else {
+                    mpvPlaybackPositionSec(
+                        timePosSec = timePos,
+                        audioPtsSec = mpv.getPropertyDouble("audio-pts"),
+                        seeking = false,
+                        audioDelaySec = mpv.getPropertyDouble("audio-delay") ?: 0.0,
+                    )
+                }
             }
             .toMillis()
         val cachePositionMs = mpv.getPropertyDouble("demuxer-cache-time").toMillis()
         val isCacheBuffering = cacheBufferingState != null && cacheBufferingState in 0 until 100
         val isLoading = pausedForCache ||
             (!paused && !ended && (seeking || isCacheBuffering || (idle && durationMs <= 0L)))
-        val videoWidth = mpv.getPropertyInt("video-out-params/dw")
-            ?: mpv.getPropertyInt("video-params/dw")
-            ?: 0
-        val videoHeight = mpv.getPropertyInt("video-out-params/dh")
-            ?: mpv.getPropertyInt("video-params/dh")
-            ?: 0
+        var videoWidth = cachedVideoWidth
+        var videoHeight = cachedVideoHeight
+        if (videoWidth <= 0 || videoHeight <= 0) {
+            videoWidth = mpv.getPropertyInt("video-out-params/dw")
+                ?: mpv.getPropertyInt("video-params/dw")
+                ?: 0
+            videoHeight = mpv.getPropertyInt("video-out-params/dh")
+                ?: mpv.getPropertyInt("video-params/dh")
+                ?: 0
+            if (videoWidth > 0 && videoHeight > 0) {
+                cachedVideoWidth = videoWidth
+                cachedVideoHeight = videoHeight
+            }
+        }
         return PlayerPlaybackSnapshot(
             isLoading = isLoading,
             isOpening = !fileLoaded,

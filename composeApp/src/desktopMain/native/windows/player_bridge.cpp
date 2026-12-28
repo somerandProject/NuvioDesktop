@@ -1875,10 +1875,14 @@ private:
                 setMpvOptionStringLocked("hwdec-software-fallback", "yes");
             }
             setMpvOptionStringLocked("vd-lavc-threads", "4");
+            setMpvOptionStringLocked("framedrop", "vo");
+            setMpvOptionStringLocked("audio-buffer", "0.25");
             setMpvOptionStringLocked("tone-mapping", "bt.2390");
             setMpvOptionStringLocked("dither-depth", "auto");
             if (fastProfile) {
                 setMpvOptionStringLocked("profile", "fast");
+                setMpvOptionStringLocked("vd-lavc-fast", "yes");
+                setMpvOptionStringLocked("dither-depth", "no");
             } else {
                 setMpvOptionStringLocked("deband", "yes");
                 setMpvOptionStringLocked("scale", "spline36");

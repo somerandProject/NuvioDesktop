@@ -2068,6 +2068,8 @@ JNIEXPORT jlong JNICALL NP(create)(
             mpv_set_option_string(m, "hwdec-software-fallback", "yes");
         }
         mpv_set_option_string(m, "vd-lavc-threads", "0");
+        mpv_set_option_string(m, "framedrop", "vo");
+        mpv_set_option_string(m, "audio-buffer", "0.25");
         mpv_set_option_string(m, "target-colorspace-hint", "yes");
         mpv_set_option_string(m, "target-colorspace-hint-mode", "source");
 
