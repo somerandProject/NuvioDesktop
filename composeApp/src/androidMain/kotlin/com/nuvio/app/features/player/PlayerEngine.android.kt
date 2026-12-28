@@ -1579,13 +1579,18 @@ private fun LibmpvPlayerSurface(
         }
     }
 
+    val lastDispatchedSnapshot = remember(playerViewRef) { AtomicReference<PlayerPlaybackSnapshot?>(null) }
+
     DisposableEffect(playerViewRef, nowPlayingController) {
         val view = playerViewRef ?: return@DisposableEffect onDispose {}
-        fun dispatchSnapshot(updateKeepScreenOn: Boolean = false) {
+        fun dispatchSnapshot(updateKeepScreenOn: Boolean = false, force: Boolean = false) {
             coroutineScope.launch(Dispatchers.Main.immediate) {
                 val snapshot = view.snapshot()
-                latestOnSnapshot.value(snapshot)
-                nowPlayingController?.syncPlayback(snapshot)
+                val previous = lastDispatchedSnapshot.getAndSet(snapshot)
+                if (force || snapshot != previous) {
+                    latestOnSnapshot.value(snapshot)
+                    nowPlayingController?.syncPlayback(snapshot)
+                }
                 if (updateKeepScreenOn) {
                     view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
                 }
@@ -1621,7 +1626,9 @@ private fun LibmpvPlayerSurface(
                 if (property == "sub-text" || property == "sid") view.updateStyledSubtitle()
             }
             override fun eventProperty(property: String, value: Double) {
-                if (property == "duration" || property == "time-pos" || property == "speed") {
+                // time-pos is polled every 250ms below; dispatching on every
+                // video frame from libmpv pegs the main thread and thrashes GC.
+                if (property == "duration" || property == "speed") {
                     dispatchSnapshot()
                 }
             }
@@ -1835,8 +1842,11 @@ private fun LibmpvPlayerSurface(
         val view = playerViewRef ?: return@LaunchedEffect
         while (isActive) {
             val snapshot = view.snapshot()
-            latestOnSnapshot.value(snapshot)
-            nowPlayingController?.syncPlayback(snapshot)
+            val previous = lastDispatchedSnapshot.getAndSet(snapshot)
+            if (snapshot != previous) {
+                latestOnSnapshot.value(snapshot)
+                nowPlayingController?.syncPlayback(snapshot)
+            }
             view.keepScreenOn = snapshot.isPlaying || snapshot.isLoading
             delay(250L)
         }
@@ -2102,13 +2112,10 @@ private class NuvioLibmpvView(
         val props = mapOf(
             "pause" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "paused-for-cache" to MPV.mpvFormat.MPV_FORMAT_FLAG,
-            "core-idle" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "eof-reached" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "seeking" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "cache-buffering-state" to MPV.mpvFormat.MPV_FORMAT_INT64,
             "duration" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
-            "time-pos" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
-            "demuxer-cache-time" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
             "speed" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
             "track-list" to MPV.mpvFormat.MPV_FORMAT_NODE,
             "sid" to MPV.mpvFormat.MPV_FORMAT_INT64,
