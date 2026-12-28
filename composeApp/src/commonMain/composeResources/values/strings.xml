@@ -25,6 +25,7 @@
     <string name="action_import">Import</string>
     <string name="action_next">Next</string>
     <string name="action_ok">OK</string>
+    <string name="action_open_page">Open page</string>
     <string name="action_play">Play</string>
     <string name="action_previous">Previous</string>
     <string name="action_remove">Remove</string>
@@ -340,7 +341,8 @@
     <string name="collections_tab_all">All</string>
     <string name="collections_your_collections">Your Collections</string>
     <string name="compose_about_based_on_version_format">Based on Nuvio %1$s</string>
-    <string name="compose_about_made_with">Made with ❤️ by Tapframe and friends</string>
+    <string name="compose_about_made_with">NuvioDev — Made with ❤️ by Tapframe and friends</string>
+    <string name="compose_about_modded_by">Modded for NuvioDev by Sanjivns</string>
     <string name="compose_about_version_format">Version %1$s (%2$s)</string>
     <string name="compose_action_off">Off</string>
     <string name="compose_action_on">On</string>
@@ -1227,6 +1229,12 @@
     <string name="settings_playback_hold_speed">Hold Speed</string>
     <string name="settings_playback_hold_to_speed">Hold To Speed</string>
     <string name="settings_playback_hold_to_speed_description">Long-press anywhere on the player surface to temporarily boost playback speed.</string>
+    <string name="settings_playback_remember_speed">Remember Playback Speed</string>
+    <string name="settings_playback_remember_speed_description">Keep the current playback speed when switching to the next episode or video.</string>
+    <string name="settings_playback_volume_boost">Volume Boost</string>
+    <string name="settings_playback_volume_boost_description">Allow the player volume to go above 100% up to 200% with the wheel, keys, and slider.</string>
+    <string name="settings_playback_seek_step">Seek Step</string>
+    <string name="settings_playback_seek_step_description">Arrow keys and seek buttons jump %1$d seconds.</string>
     <string name="settings_playback_touch_gestures">Touch Gestures</string>
     <string name="settings_playback_touch_gestures_description">Allow swipes and double-taps on the player surface to seek, adjust brightness, or adjust volume.</string>
     <string name="settings_playback_remember_brightness">Remember Brightness</string>
@@ -1950,6 +1958,8 @@
     <string name="updates_release_notes">Release notes</string>
     <string name="updates_title_allow_installs">Allow installs to continue</string>
     <string name="updates_title_available">Update available</string>
+    <string name="updates_whats_new_title">What&apos;s new</string>
+    <string name="updates_whats_new_body">NuvioDev was updated to %1$s. Open Settings → About → Check for updates any time to look for newer builds.</string>
     <string name="updates_title_status">Update status</string>
     <string name="addon_already_installed">That addon is already installed.</string>
     <string name="addon_invalid_url">Enter a valid addon URL</string>
@@ -2525,6 +2535,7 @@
     <string name="updates_apk_asset_missing">No APK asset found in the release</string>
     <string name="updates_update_asset_missing">No compatible update asset found in the release</string>
     <string name="updates_download_failed_http">Download failed with HTTP %1$d</string>
+    <string name="updates_download_failed_checksum">Downloaded file failed verification</string>
     <string name="updates_downloaded_file_missing">Downloaded update file is missing.</string>
     <string name="updates_empty_download_body">Empty download body</string>
     <string name="updates_github_api_error">GitHub releases API error: %1$d</string>

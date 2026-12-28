@@ -3,10 +3,12 @@ package com.nuvio.app.features.updater
 import com.nuvio.app.core.build.AppVersionConfig
 import com.nuvio.app.core.storage.DesktopStorage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.updates_download_failed
+import nuvio.composeapp.generated.resources.updates_download_failed_checksum
 import nuvio.composeapp.generated.resources.updates_download_failed_http
 import nuvio.composeapp.generated.resources.updates_downloaded_file_missing
 import nuvio.composeapp.generated.resources.updates_empty_download_body
@@ -19,15 +21,17 @@ import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.WRITE
+import java.security.MessageDigest
 import java.time.Duration
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
-private const val desktopUpdaterPreferencesName = "nuvio_updater"
+private const val desktopUpdaterPreferencesName = "nuvio_dev_updater"
 private const val ignoredTagKey = "ignored_release_tag"
 private const val updateChannelKey = "update_channel"
+private const val lastSeenVersionKey = "last_seen_version"
 
 private val desktopUpdaterHttpClient: HttpClient = HttpClient.newBuilder()
     .connectTimeout(Duration.ofSeconds(60))
@@ -54,11 +58,11 @@ actual object AppUpdaterPlatform {
         get() = currentOs != DesktopUpdaterOs.UNKNOWN && linuxInstallMethod != LinuxInstallMethod.FLATPAK
 
     actual val releaseSource: AppUpdateReleaseSource = AppUpdateReleaseSource(
-        owner = "NuvioMedia",
+        owner = "somerandProject",
         repo = "NuvioDesktop",
         channelBranch = null,
         includePrereleases = true,
-        userAgent = "NuvioDesktop",
+        userAgent = "NuvioDev",
     )
 
     actual val assetSelector: AppUpdateAssetSelector
@@ -72,6 +76,12 @@ actual object AppUpdaterPlatform {
 
     actual fun setIgnoredTag(tag: String?) {
         store.putString(ignoredTagKey, tag)
+    }
+
+    actual fun getLastSeenVersion(): String? = store.getString(lastSeenVersionKey)
+
+    actual fun setLastSeenVersion(version: String) {
+        store.putString(lastSeenVersionKey, version)
     }
 
     actual fun getUpdateChannel(): String? = store.getString(updateChannelKey)
@@ -92,50 +102,79 @@ actual object AppUpdaterPlatform {
     actual suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,
+        expectedSha256: String?,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val safeName = assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             require(safeName.isNotEmpty() && safeName != "." && safeName != "..")
 
-            val request = HttpRequest.newBuilder()
-                .uri(URI(assetUrl))
-                .GET()
-                .build()
-            val response = desktopUpdaterHttpClient.send(request, HttpResponse.BodyHandlers.ofInputStream())
-            if (response.statusCode() !in 200..299) {
-                error(runBlocking { getString(Res.string.updates_download_failed_http, response.statusCode()) })
-            }
-
-            val totalBytes = response.headers().firstValue("Content-Length").orElse(null)
-                ?.toLongOrNull()
-                ?.takeIf { it > 0L }
-            var downloadedBytes = 0L
-            response.body()?.use { input ->
-                val directory = updateDirectory(DesktopStorage.rootDir)
-                val destination = directory.resolve(safeName)
+            val directory = updateDirectory(DesktopStorage.rootDir)
+            val destination = directory.resolve(safeName)
+            var lastError: Throwable? = null
+            for (attempt in 1..3) {
                 val tempFile = Files.createTempFile(directory, "Nuvio-update-", ".part")
                 try {
-                    Files.newOutputStream(tempFile, WRITE, NOFOLLOW_LINKS).use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            val read = input.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
-                            downloadedBytes += read.toLong()
-                            onProgress(downloadedBytes, totalBytes)
+                    val request = HttpRequest.newBuilder()
+                        .uri(URI(assetUrl))
+                        .GET()
+                        .build()
+                    val response = desktopUpdaterHttpClient.send(request, HttpResponse.BodyHandlers.ofInputStream())
+                    if (response.statusCode() !in 200..299) {
+                        error(runBlocking { getString(Res.string.updates_download_failed_http, response.statusCode()) })
+                    }
+
+                    val totalBytes = response.headers().firstValue("Content-Length").orElse(null)
+                        ?.toLongOrNull()
+                        ?.takeIf { it > 0L }
+                    var downloadedBytes = 0L
+                    response.body()?.use { input ->
+                        Files.newOutputStream(tempFile, WRITE, NOFOLLOW_LINKS).use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read <= 0) break
+                                output.write(buffer, 0, read)
+                                downloadedBytes += read.toLong()
+                                onProgress(downloadedBytes, totalBytes)
+                            }
                         }
-                    }
-                    if (totalBytes != null && downloadedBytes != totalBytes) {
-                        error(runBlocking { getString(Res.string.updates_download_failed) })
-                    }
-                    clearOldUpdates(directory, assetSelector.fileExtensions, tempFile)
-                    Files.move(tempFile, destination).toAbsolutePath().toString()
+                        if (totalBytes != null && downloadedBytes != totalBytes) {
+                            error(runBlocking { getString(Res.string.updates_download_failed) })
+                        }
+                        if (!expectedSha256.isNullOrBlank()) {
+                            val actual = sha256Hex(tempFile.toFile())
+                            if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                                error(runBlocking { getString(Res.string.updates_download_failed_checksum) })
+                            }
+                        }
+                        clearOldUpdates(directory, assetSelector.fileExtensions, tempFile)
+                        return@runCatching Files.move(tempFile, destination).toAbsolutePath().toString()
+                    } ?: error(runBlocking { getString(Res.string.updates_empty_download_body) })
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    lastError = t
+                    if (attempt < 3) delay(1_500L * attempt)
                 } finally {
                     Files.deleteIfExists(tempFile)
                 }
-            } ?: error(runBlocking { getString(Res.string.updates_empty_download_body) })
+            }
+            throw (lastError ?: IllegalStateException(runBlocking { getString(Res.string.updates_download_failed) }))
         }
+    }
+
+    private fun sha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read <= 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString(separator = "") { byte -> "%02x".format(byte) }
     }
 
     actual fun canInstallDownloadedUpdate(): Boolean = true

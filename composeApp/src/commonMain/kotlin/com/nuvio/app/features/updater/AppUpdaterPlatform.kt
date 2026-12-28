@@ -32,6 +32,10 @@ expect object AppUpdaterPlatform {
 
     fun setIgnoredTag(tag: String?)
 
+    fun getLastSeenVersion(): String?
+
+    fun setLastSeenVersion(version: String)
+
     fun getUpdateChannel(): String?
 
     fun setUpdateChannel(channel: String)
@@ -41,6 +45,7 @@ expect object AppUpdaterPlatform {
     suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,
+        expectedSha256: String? = null,
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
     ): Result<String>
 
