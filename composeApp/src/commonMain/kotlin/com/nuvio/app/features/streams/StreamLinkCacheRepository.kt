@@ -38,6 +38,53 @@ internal expect fun epochMs(): Long
 
 object StreamLinkCacheRepository {
     private val json = Json { ignoreUnknownKeys = true }
+    private const val EXPIRY_SAFETY_MARGIN_MS = 60_000L
+    private const val SHORT_LIVED_HOST_MAX_AGE_MS = 2L * 60L * 60L * 1_000L
+    private val expiryQueryParams = setOf("exp", "expires", "e", "validto", "token_expires")
+    private val shortLivedHostSuffixes = listOf("googleusercontent.com", "googlevideo.com")
+
+    /**
+     * Detects cached direct URLs that are already expired or past the safe TTL
+     * for short-lived signed proxy hosts so Continue Watching falls back to
+     * picking a fresh source instead of failing playback with HTTP 400/403.
+     */
+    internal fun isLikelyExpiredUrl(
+        url: String,
+        nowMs: Long = epochMs(),
+        cachedAtMs: Long = 0L,
+    ): Boolean {
+        if (url.isBlank()) return false
+        val withoutFragment = url.substringBefore('#')
+        val host = withoutFragment
+            .substringAfter("://", "")
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore(':')
+            .lowercase()
+        if (host.isNotEmpty() && shortLivedHostSuffixes.any { suffix -> host == suffix || host.endsWith(".$suffix") }) {
+            if (cachedAtMs > 0L && nowMs - cachedAtMs > SHORT_LIVED_HOST_MAX_AGE_MS) {
+                return true
+            }
+        }
+        val query = withoutFragment.substringAfter('?', "")
+        if (query.isEmpty()) return false
+        for (pair in query.split('&')) {
+            val key = pair.substringBefore('=').lowercase()
+            if (key !in expiryQueryParams) continue
+            val rawValue = pair.substringAfter('=', "").trim()
+            val numeric = rawValue.toLongOrNull() ?: continue
+            // Values >= 10^12 are already milliseconds; smaller values >= 10^9 are Unix seconds.
+            val expiryMs = when {
+                numeric >= 1_000_000_000_000L -> numeric
+                numeric >= 1_000_000_000L -> numeric * 1_000L
+                else -> continue
+            }
+            if (nowMs + EXPIRY_SAFETY_MARGIN_MS >= expiryMs) {
+                return true
+            }
+        }
+        return false
+    }
 
     fun contentKey(
         type: String,
@@ -123,8 +170,13 @@ object StreamLinkCacheRepository {
             StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
             return null
         }
-        val age = epochMs() - entry.cachedAtMs
+        val now = epochMs()
+        val age = now - entry.cachedAtMs
         if (entry.cachedAtMs <= 0L || age > maxAgeMs) {
+            StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
+            return null
+        }
+        if (entry.url.isNotBlank() && isLikelyExpiredUrl(entry.url, nowMs = now, cachedAtMs = entry.cachedAtMs)) {
             StreamLinkCacheStorage.removeEntry(hashedKey(contentKey))
             return null
         }

@@ -2060,12 +2060,12 @@ JNIEXPORT jlong JNICALL NP(create)(
         mpv_set_option_string(m, "hwdec", hwdec);
         mpv_set_option_string(m, "gpu-hwdec-interop", "auto");
         if (decoderPriority == 0) {
-            mpv_set_option_string(m, "vd-lavc-software-fallback", "no");
+            mpv_set_option_string(m, "hwdec-software-fallback", "no");
         } else if (decoderPriority == 2) {
             mpv_set_option_string(m, "hwdec", "no");
-            mpv_set_option_string(m, "vd-lavc-software-fallback", "yes");
+            mpv_set_option_string(m, "hwdec-software-fallback", "yes");
         } else {
-            mpv_set_option_string(m, "vd-lavc-software-fallback", "yes");
+            mpv_set_option_string(m, "hwdec-software-fallback", "yes");
         }
         mpv_set_option_string(m, "vd-lavc-threads", "0");
         mpv_set_option_string(m, "target-colorspace-hint", "yes");

@@ -23,8 +23,12 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.streams_failed_to_load_scraper
 import org.jetbrains.compose.resources.getString
@@ -79,6 +83,8 @@ internal class StreamSearchTargets(
 internal object StreamSearchSessions {
     private const val COMPLETED_TTL_MS = 15 * 60 * 1_000L
     private const val MAX_SESSIONS = 12
+    internal const val PLUGIN_SCRAPER_CONCURRENCY = 8
+    internal const val PLUGIN_SCRAPER_TIMEOUT_MS = 25_000L
 
     private val log = Logger.withTag("StreamSearchSessions")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -90,7 +96,7 @@ internal object StreamSearchSessions {
         val isComplete: Boolean = false,
     )
 
-    private class Session(val totalTasks: Int) {
+    private class Session(val totalTasks: Int, val startedAtMs: Long = epochMs()) {
         val progress = MutableStateFlow(Progress())
         var job: Job? = null
         var completedAtMs: Long? = null
@@ -169,17 +175,36 @@ internal object StreamSearchSessions {
     }
 
     private suspend fun complete(key: StreamSearchKey, session: Session) {
+        val completions = session.progress.value.completions
         session.progress.update { it.copy(isComplete = true) }
+        val streamCount = completions.sumOf { completion ->
+            when (completion) {
+                is StreamLoadCompletion.Addon -> completion.group.streams.size
+                is StreamLoadCompletion.PluginScraper -> completion.streams.size
+            }
+        }
+        val succeeded = completions.count { completion ->
+            when (completion) {
+                is StreamLoadCompletion.Addon -> completion.group.streams.isNotEmpty()
+                is StreamLoadCompletion.PluginScraper -> completion.streams.isNotEmpty()
+            }
+        }
+        val failed = completions.count { completion ->
+            when (completion) {
+                is StreamLoadCompletion.Addon -> !completion.group.error.isNullOrBlank()
+                is StreamLoadCompletion.PluginScraper -> !completion.error.isNullOrBlank()
+            }
+        }
+        val elapsedMs = (epochMs() - session.startedAtMs).coerceAtLeast(0L)
+        log.d {
+            "Completed source search for ${key.type} ${key.videoId}: " +
+                "$succeeded/${session.totalTasks} sources returned $streamCount streams " +
+                "($failed failed) in ${elapsedMs}ms"
+        }
         if (session.invalidated) return
         mutex.withLock {
             if (sessions[key] !== session) return@withLock
-            val hasResults = session.progress.value.completions.any { completion ->
-                when (completion) {
-                    is StreamLoadCompletion.Addon -> completion.group.streams.isNotEmpty()
-                    is StreamLoadCompletion.PluginScraper -> completion.streams.isNotEmpty()
-                }
-            }
-            if (hasResults) session.completedAtMs = epochMs() else sessions.remove(key)
+            if (streamCount > 0) session.completedAtMs = epochMs() else sessions.remove(key)
         }
     }
 
@@ -277,20 +302,30 @@ private fun CoroutineScope.launchStreamSearchTasks(
         launch { source.search().collect { group -> onCompletion(StreamLoadCompletion.Addon(group)) } }
     }
 
+    val pluginSemaphore = Semaphore(StreamSearchSessions.PLUGIN_SCRAPER_CONCURRENCY)
     targets.pluginProviderGroups.forEach { providerGroup ->
         providerGroup.scrapers.forEach { scraper ->
             launch {
-                val completion = PluginRepository.executeScraper(
-                    scraper = scraper,
-                    tmdbId = pluginContentId(
-                        videoId = targets.videoId,
-                        season = targets.season,
-                        episode = targets.episode,
-                    ),
-                    mediaType = targets.type,
-                    season = targets.season,
-                    episode = targets.episode,
-                ).fold(
+                val completion = pluginSemaphore.withPermit {
+                    try {
+                        withTimeout(StreamSearchSessions.PLUGIN_SCRAPER_TIMEOUT_MS) {
+                            PluginRepository.executeScraper(
+                                scraper = scraper,
+                                tmdbId = pluginContentId(
+                                    videoId = targets.videoId,
+                                    season = targets.season,
+                                    episode = targets.episode,
+                                ),
+                                mediaType = targets.type,
+                                season = targets.season,
+                                episode = targets.episode,
+                            )
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        log.w { "Plugin scraper timed out after ${StreamSearchSessions.PLUGIN_SCRAPER_TIMEOUT_MS}ms: ${scraper.name}" }
+                        Result.failure(IllegalStateException("${scraper.name} timed out"))
+                    }
+                }.fold(
                     onSuccess = { results ->
                         StreamLoadCompletion.PluginScraper(
                             addonId = providerGroup.addonId,

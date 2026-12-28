@@ -145,6 +145,7 @@ jobs:
           --tests "com.nuvio.app.features.debrid.*"
           --tests "com.nuvio.app.features.profiles.*"
           --tests "com.nuvio.app.features.trakt.*"
+          --tests "com.nuvio.app.features.streams.StreamLinkCacheRepositoryTest"
           --no-configuration-cache --stacktrace
 
   windows:

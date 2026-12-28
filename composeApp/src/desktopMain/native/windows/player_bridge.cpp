@@ -1867,12 +1867,12 @@ private:
             }
             setMpvOptionStringLocked("target-colorspace-hint", "yes");
             if (decoderPriority == 0) {
-                setMpvOptionStringLocked("vd-lavc-software-fallback", "no");
+                setMpvOptionStringLocked("hwdec-software-fallback", "no");
             } else if (decoderPriority == 2) {
                 setMpvOptionStringLocked("hwdec", "no");
-                setMpvOptionStringLocked("vd-lavc-software-fallback", "yes");
+                setMpvOptionStringLocked("hwdec-software-fallback", "yes");
             } else {
-                setMpvOptionStringLocked("vd-lavc-software-fallback", "yes");
+                setMpvOptionStringLocked("hwdec-software-fallback", "yes");
             }
             setMpvOptionStringLocked("vd-lavc-threads", "4");
             setMpvOptionStringLocked("tone-mapping", "bt.2390");

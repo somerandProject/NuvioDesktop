@@ -1779,12 +1779,12 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
     setMpvOptionString(_mpv, "hwdec", "auto");
     setMpvOptionString(_mpv, "gpu-hwdec-interop", "auto");
     if (decoderPriority == 0) {
-        setMpvOptionString(_mpv, "vd-lavc-software-fallback", "no");
+        setMpvOptionString(_mpv, "hwdec-software-fallback", "no");
     } else if (decoderPriority == 2) {
         setMpvOptionString(_mpv, "hwdec", "no");
-        setMpvOptionString(_mpv, "vd-lavc-software-fallback", "yes");
+        setMpvOptionString(_mpv, "hwdec-software-fallback", "yes");
     } else {
-        setMpvOptionString(_mpv, "vd-lavc-software-fallback", "yes");
+        setMpvOptionString(_mpv, "hwdec-software-fallback", "yes");
     }
     setMpvOptionString(_mpv, "vd-lavc-threads", "0");
     setMpvOptionString(_mpv, "target-colorspace-hint", "yes");
