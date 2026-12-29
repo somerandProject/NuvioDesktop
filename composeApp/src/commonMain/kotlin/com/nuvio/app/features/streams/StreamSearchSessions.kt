@@ -83,8 +83,8 @@ internal class StreamSearchTargets(
 internal object StreamSearchSessions {
     private const val COMPLETED_TTL_MS = 15 * 60 * 1_000L
     private const val MAX_SESSIONS = 12
-    internal const val PLUGIN_SCRAPER_CONCURRENCY = 8
-    internal const val PLUGIN_SCRAPER_TIMEOUT_MS = 25_000L
+    internal const val PLUGIN_SCRAPER_CONCURRENCY = 12
+    internal const val PLUGIN_SCRAPER_TIMEOUT_MS = 15_000L
 
     private val log = Logger.withTag("StreamSearchSessions")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

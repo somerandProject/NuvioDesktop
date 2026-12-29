@@ -146,6 +146,7 @@ jobs:
           --tests "com.nuvio.app.features.profiles.*"
           --tests "com.nuvio.app.features.trakt.*"
           --tests "com.nuvio.app.features.streams.StreamLinkCacheRepositoryTest"
+          --tests "com.nuvio.app.features.player.PlayerNextEpisodeStreamSelectionTest"
           --no-configuration-cache --stacktrace
 
   windows:

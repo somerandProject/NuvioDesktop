@@ -78,6 +78,54 @@ class PlayerNextEpisodeStreamSelectionTest {
         )
     }
 
+    @Test
+    fun `same provider stream is selected immediately while other sources load without bingeGroup`() {
+        val unrelated = stream("Fast", "fast", bingeGroup = "")
+        val sameProvider = stream("Circle FTP.", "plugin-circle", bingeGroup = "")
+        val coordinator = NextEpisodeStreamSelectionCoordinator(
+            selectAfterDelay = { null },
+            selectPreferred = { null },
+            selectFromProvider = { streams -> streams.firstOrNull { it.addonId == "plugin-circle" } },
+        )
+        val loadingState = StreamsUiState(
+            groups = listOf(
+                AddonStreamGroup("Fast", "fast", listOf(unrelated)),
+                AddonStreamGroup("Circle FTP.", "plugin-circle", listOf(sameProvider)),
+                AddonStreamGroup("Slow", "slow", emptyList(), isLoading = true),
+            ),
+            isAnyLoading = true,
+        )
+
+        assertEquals(
+            NextEpisodeStreamSelectionDecision.Selected(sameProvider),
+            coordinator.onStreamsChanged(loadingState),
+        )
+    }
+
+    @Test
+    fun `same provider stream wins over generic after-delay selection`() {
+        val generic = stream("Other", "other", bingeGroup = "other")
+        val sameProvider = stream("Circle FTP.", "plugin-circle", bingeGroup = "")
+        val coordinator = NextEpisodeStreamSelectionCoordinator(
+            selectAfterDelay = { streams -> streams.firstOrNull { it.addonId == "other" } },
+            selectPreferred = { null },
+            selectFromProvider = { streams -> streams.firstOrNull { it.addonId == "plugin-circle" } },
+        )
+        val partialState = StreamsUiState(
+            groups = listOf(
+                AddonStreamGroup("Other", "other", listOf(generic)),
+                AddonStreamGroup("Circle FTP.", "plugin-circle", listOf(sameProvider)),
+                AddonStreamGroup("Slow", "slow", emptyList(), isLoading = true),
+            ),
+            isAnyLoading = true,
+        )
+
+        assertEquals(
+            NextEpisodeStreamSelectionDecision.Selected(sameProvider),
+            coordinator.onSelectionDelayElapsed(partialState),
+        )
+    }
+
     private fun stream(addonName: String, addonId: String, bingeGroup: String): StreamItem = StreamItem(
         name = addonName,
         url = "https://example.com/$addonId.mp4",
