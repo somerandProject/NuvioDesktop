@@ -65,11 +65,15 @@ internal fun PlayerToolbar(
     onLockToggle: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    showNetworkSpeed: Boolean = true,
     onPartyClick: (() -> Unit)? = null,
     partyActive: Boolean = false,
     onSwitchEngineClick: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (showNetworkSpeed) {
+            PlayerNetworkSpeedBadge()
+        }
         Spacer(Modifier.weight(1f))
         if (onSwitchEngineClick != null) {
             PlayerAction(
