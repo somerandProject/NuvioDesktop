@@ -42,8 +42,6 @@ internal fun BoxScope.PlayerPlaybackOverlays(
     showP2pRebufferStats: Boolean,
     p2pRebufferMessage: String?,
     p2pRebufferProgress: Float?,
-    currentGestureFeedback: GestureFeedbackState?,
-    renderedGestureFeedback: GestureFeedbackState?,
     initialLoadCompleted: Boolean,
     pausedOverlayVisible: Boolean,
     activeSkipInterval: SkipInterval?,
@@ -111,14 +109,6 @@ internal fun BoxScope.PlayerPlaybackOverlays(
         modifier = Modifier
             .align(Alignment.Center)
             .padding(top = 58.dp),
-    )
-
-    PlayerGestureOverlay(
-        currentFeedback = currentGestureFeedback,
-        renderedFeedback = renderedGestureFeedback,
-        useLegacyLayout = useLegacyLayout,
-        horizontalSafePadding = horizontalSafePadding,
-        horizontalPadding = metrics.horizontalPadding,
     )
 
     if (!playerControlsLocked) {

@@ -75,6 +75,7 @@ private val playerControlsLog = Logger.withTag("PlayerControls")
 
 private const val AUDIO_DRM_ERROR_PREFIX = "[audio-drm] "
 private val EmptyPlayerControlsState = PlayerControlsState()
+private val EmptyPlaybackSnapshot = PlayerPlaybackSnapshot()
 
 @Composable
 internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
@@ -442,6 +443,7 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
                 suppressOpeningOverlay = isDesktop && playerSurfaceSourceUrl != null,
                 folded = fold != null,
             )
+            RenderGestureOverlay()
         }
     }
     Box(modifier = panelModifier) {
@@ -2098,6 +2100,18 @@ private fun MetaVideo.playerControlsEpisodeCode(): String =
     }
 
 @Composable
+private fun PlayerScreenRuntime.RenderGestureOverlay() {
+    if (isDesktop) return
+    PlayerGestureOverlay(
+        currentFeedback = liveGestureFeedback ?: gestureFeedback,
+        renderedFeedback = renderedGestureFeedback,
+        useLegacyLayout = playerSettingsUiState.useLegacyPlayerLayout,
+        horizontalSafePadding = horizontalSafePadding,
+        horizontalPadding = metrics.horizontalPadding,
+    )
+}
+
+@Composable
 private fun BoxScope.RenderPlaybackOverlays(
     runtime: PlayerScreenRuntime,
     p2pInitialLoadingMessage: String?,
@@ -2109,43 +2123,52 @@ private fun BoxScope.RenderPlaybackOverlays(
     folded: Boolean,
 ) {
     runtime.run {
-        val displayedPositionMs = scrubbingPositionMs ?: playbackSnapshot.positionMs
-        val currentGestureFeedback = liveGestureFeedback ?: gestureFeedback
+        val showLockedOverlay = playerControlsLocked && lockedOverlayVisible && !folded
+        val showOpeningOverlay = playerSettingsUiState.showLoadingOverlay &&
+            !initialLoadCompleted &&
+            errorMessage == null &&
+            !suppressOpeningOverlay
+        val needsSnapshot = showLockedOverlay || showOpeningOverlay
+        val snapshotForOverlays = if (needsSnapshot) playbackSnapshot else EmptyPlaybackSnapshot
+        val displayedPositionForOverlays = if (showLockedOverlay) {
+            scrubbingPositionMs ?: playbackSnapshot.positionMs
+        } else {
+            0L
+        }
+        val activeSkip = activeSkipInterval.takeUnless { isDesktop }
+        val skipsToPostCredits = activeSkip?.let { interval ->
+            interval.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.skipsToPostCredits == true
+        } == true
         PlayerPlaybackOverlays(
             playerControlsLocked = playerControlsLocked,
             useLegacyLayout = isDesktop || playerSettingsUiState.useLegacyPlayerLayout,
             lockedOverlayVisible = lockedOverlayVisible && !folded,
             showRemainingTime = showRemainingTime,
-            playbackSnapshot = playbackSnapshot,
-            displayedPositionMs = displayedPositionMs,
+            playbackSnapshot = snapshotForOverlays,
+            displayedPositionMs = displayedPositionForOverlays,
             metrics = metrics,
             horizontalSafePadding = horizontalSafePadding,
             onUnlock = { unlockPlayerControls() },
-            showOpeningOverlay = playerSettingsUiState.showLoadingOverlay &&
-                !initialLoadCompleted &&
-                errorMessage == null &&
-                !suppressOpeningOverlay,
+            showOpeningOverlay = showOpeningOverlay,
             backdropArtwork = background ?: poster,
             logo = logo,
             title = title,
             onBackWithProgress = { requestBack() },
-            openingLoadingMessage = if (playerSettingsUiState.showPlayerLoadingStatus) {
+            openingLoadingMessage = if (showOpeningOverlay && playerSettingsUiState.showPlayerLoadingStatus) {
                 p2pInitialLoadingMessage ?: playerLoadingStatusMessage(
                     showStatus = true,
                     controllerReady = playerController != null,
-                    snapshot = playbackSnapshot,
+                    snapshot = snapshotForOverlays,
                 )
             } else null,
             p2pInitialLoadingProgress = p2pInitialLoadingProgress,
             showP2pRebufferStats = showP2pRebufferStats,
             p2pRebufferMessage = p2pRebufferMessage,
             p2pRebufferProgress = p2pRebufferProgress,
-            currentGestureFeedback = currentGestureFeedback,
-            renderedGestureFeedback = renderedGestureFeedback,
             initialLoadCompleted = initialLoadCompleted,
             pausedOverlayVisible = pausedOverlayVisible,
-            activeSkipInterval = activeSkipInterval.takeUnless { isDesktop },
-            skipsToPostCredits = activeSkipInterval?.internalSkipAction(skipIntervals, playbackSnapshot.durationMs)?.skipsToPostCredits == true,
+            activeSkipInterval = activeSkip,
+            skipsToPostCredits = skipsToPostCredits,
             skipIntervalDismissed = skipIntervalDismissed,
             controlsVisible = controlsVisible,
             onSkipInterval = { interval -> skipInterval(interval) },
