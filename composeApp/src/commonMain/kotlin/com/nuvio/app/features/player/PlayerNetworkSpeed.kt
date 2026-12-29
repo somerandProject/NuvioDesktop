@@ -91,7 +91,7 @@ internal fun formatNetworkSpeedParts(bytesPerSec: Long): Pair<String, String> {
     if (bytesPerSec < MB_BYTES) {
         return (bytesPerSec / KB_BYTES).coerceAtLeast(1L).toString() to "KB/s"
     }
-    val tenths = (bytesPerSec * 10L) / MB_BYTES
+    val tenths = (bytesPerSec * 10L + MB_BYTES / 2L) / MB_BYTES
     return "${tenths / 10L}.${tenths % 10L}" to "MB/s"
 }
 
