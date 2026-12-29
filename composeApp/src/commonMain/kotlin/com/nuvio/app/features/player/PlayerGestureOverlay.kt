@@ -1,7 +1,6 @@
 package com.nuvio.app.features.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,10 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -106,8 +107,8 @@ private fun PlayerGestureFeedback(
                     )
                     val level = feedback.level?.coerceIn(0f, 1f) ?: 0f
                     val trackHeight = 96.dp
-                    val animatedLevel by animateFloatAsState(level, tween(80), label = "playerGestureLevel")
                     val percent = (level * 100f).roundToInt()
+                    val accentBrush = MaterialTheme.themePalette.accentBrush()
                     Column(
                         modifier = Modifier
                             // Show the indicator on the opposite edge from the swiping thumb.
@@ -139,16 +140,23 @@ private fun PlayerGestureFeedback(
                                 .width(6.dp)
                                 .height(trackHeight)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Color.White.copy(alpha = 0.3f)),
-                        ) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(animatedLevel)
-                                    .background(MaterialTheme.themePalette.accentBrush()),
-                            )
-                        }
+                                .drawBehind {
+                                    val radius = CornerRadius(size.width / 2f)
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = 0.3f),
+                                        cornerRadius = radius,
+                                    )
+                                    val fillHeight = size.height * level
+                                    if (fillHeight > 0f) {
+                                        drawRoundRect(
+                                            brush = accentBrush,
+                                            topLeft = Offset(0f, size.height - fillHeight),
+                                            size = Size(size.width, fillHeight),
+                                            cornerRadius = radius,
+                                        )
+                                    }
+                                },
+                        )
                     }
                 }
                 GestureFeedbackIcon.Speed, GestureFeedbackIcon.SeekForward, GestureFeedbackIcon.SeekBackward -> {

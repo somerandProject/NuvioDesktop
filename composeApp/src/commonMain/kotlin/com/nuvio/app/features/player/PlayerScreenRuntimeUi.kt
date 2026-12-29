@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -2460,10 +2462,16 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
     }
     if (!isDesktop) {
         val quickSheet = activeQuickSheet
-        if (quickSheet != null) {
-            val currentSpeed = if (quickSheet == PlayerQuickSheet.Speed) playbackSnapshot.playbackSpeed else 1f
+        var lastQuickSheet by remember { mutableStateOf(PlayerQuickSheet.Speed) }
+        if (quickSheet != null) lastQuickSheet = quickSheet
+        AnimatedVisibility(
+            visible = quickSheet != null,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 3 },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 3 },
+        ) {
+            val currentSpeed = if (lastQuickSheet == PlayerQuickSheet.Speed) playbackSnapshot.playbackSpeed else 1f
             PlayerQuickSheetOverlay(
-                sheet = quickSheet,
+                sheet = lastQuickSheet,
                 currentSpeed = currentSpeed,
                 currentResizeMode = resizeMode,
                 onSelectSpeed = { speed -> selectPlaybackSpeed(speed) },
@@ -2478,9 +2486,15 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             showEpisodesPanel -> PlayerQuickPanelTab.Episodes
             else -> null
         }
-        if (activePanelTab != null) {
+        var lastPanelTab by remember { mutableStateOf(PlayerQuickPanelTab.Sources) }
+        if (activePanelTab != null) lastPanelTab = activePanelTab
+        AnimatedVisibility(
+            visible = activePanelTab != null,
+            enter = fadeIn(tween(130)),
+            exit = fadeOut(tween(100)),
+        ) {
             PlayerPanelQuickSwitchBar(
-                activeTab = activePanelTab,
+                activeTab = lastPanelTab,
                 showSources = activeVideoId != null,
                 showEpisodes = isSeries,
                 onSelectTab = { target ->

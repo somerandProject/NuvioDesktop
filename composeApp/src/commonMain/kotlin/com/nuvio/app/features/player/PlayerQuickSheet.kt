@@ -46,13 +46,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal enum class PlayerQuickSheet { Speed, Resize }
@@ -71,15 +75,28 @@ private const val QUICK_SPEED_NORMAL_MARK = (1.0f - QUICK_SPEED_MIN) / QUICK_SPE
 
 internal val QuickSpeedPresets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 3.0f)
 
-private val QuickSheetShape = RoundedCornerShape(22.dp)
-private val QuickSheetFill = Color(0xF2101216)
-private val QuickSheetBorder = Color(0x1FFFFFFF)
-private val QuickChipTrackFill = Color(0x1AFFFFFF)
+private val QuickSheetScrim = Color.Black.copy(alpha = 0.34f)
+private val QuickSheetShape = RoundedCornerShape(24.dp)
+private val QuickSheetFill = Color(0xEB0E1015)
+private val QuickSheetBorderBrush = Brush.verticalGradient(
+    colors = listOf(
+        Color.White.copy(alpha = 0.24f),
+        Color.White.copy(alpha = 0.06f),
+    ),
+)
+private val QuickChipTrackFill = Color(0x17FFFFFF)
 private val QuickChipShape = RoundedCornerShape(12.dp)
+private val QuickResizeCardShape = RoundedCornerShape(14.dp)
 private val QuickPanelPillShape = RoundedCornerShape(50)
-private val QuickPanelPillFill = Color(0xE0101216)
+private val QuickPanelPillFill = Color(0xE80E1015)
 private val QuickTrackInactive = Color(0x26FFFFFF)
-private val QuickTrackMark = Color(0x66101216)
+private val QuickTrackMark = Color(0x730E1015)
+
+private val QuickSpeedValueStyle = TextStyle(
+    fontSize = 13.5.sp,
+    fontWeight = FontWeight.SemiBold,
+    fontFeatureSettings = "tnum",
+)
 
 internal fun snapQuickPlaybackSpeed(raw: Float): Float =
     ((raw.coerceIn(QUICK_SPEED_MIN, QUICK_SPEED_MAX) * 4f).roundToInt() / 4f)
@@ -106,6 +123,7 @@ internal fun PlayerQuickSheetOverlay(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(20f)
+            .background(QuickSheetScrim)
             .pointerInput(Unit) { detectTapGestures { onDismiss() } }
             .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
     ) {
@@ -113,48 +131,74 @@ internal fun PlayerQuickSheetOverlay(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = 16.dp, vertical = 18.dp)
-                .widthIn(max = 440.dp)
+                .widthIn(max = 460.dp)
                 .fillMaxWidth()
                 .clip(QuickSheetShape)
                 .background(QuickSheetFill)
-                .border(1.dp, QuickSheetBorder, QuickSheetShape)
+                .border(0.75.dp, QuickSheetBorderBrush, QuickSheetShape)
                 .pointerInput(Unit) { detectTapGestures { } }
-                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = if (sheet == PlayerQuickSheet.Speed) "Speed" else "Aspect Ratio",
+                    text = if (sheet == PlayerQuickSheet.Speed) "Playback Speed" else "Aspect Ratio",
                     color = Color.White,
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
+                if (sheet == PlayerQuickSheet.Speed && abs(currentSpeed - 1.0f) > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .clickable { onSelectSpeed(1.0f) }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Reset",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
                 Text(
                     text = if (sheet == PlayerQuickSheet.Speed) {
                         formatPlaybackSpeedLabel(currentSpeed)
                     } else {
                         currentResizeMode.name
                     },
-                    color = if (sheet == PlayerQuickSheet.Speed && currentSpeed > 1.01f) accent else Color.White.copy(alpha = 0.85f),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(end = 6.dp),
+                    style = QuickSpeedValueStyle.copy(
+                        color = if (sheet == PlayerQuickSheet.Speed && abs(currentSpeed - 1.0f) > 0.01f) {
+                            accent
+                        } else {
+                            Color.White.copy(alpha = 0.85f)
+                        },
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
                 )
                 Box(
                     modifier = Modifier
                         .size(34.dp)
                         .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
                         .clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = "Close",
-                        tint = Color.White.copy(alpha = 0.72f),
+                        tint = Color.White.copy(alpha = 0.78f),
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -165,16 +209,17 @@ internal fun PlayerQuickSheetOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(end = 6.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(QuickChipTrackFill)
                             .padding(3.dp),
                     ) {
                         QuickSpeedPresets.forEach { preset ->
-                            val selected = kotlin.math.abs(currentSpeed - preset) < 0.01f
+                            val selected = abs(currentSpeed - preset) < 0.01f
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(36.dp)
+                                    .height(38.dp)
                                     .clip(QuickChipShape)
                                     .background(if (selected) accent else Color.Transparent)
                                     .clickable { onSelectSpeed(preset) },
@@ -182,9 +227,11 @@ internal fun PlayerQuickSheetOverlay(
                             ) {
                                 Text(
                                     text = formatPlaybackSpeedLabel(preset),
-                                    color = if (selected) onAccent else Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    style = QuickSpeedValueStyle.copy(
+                                        color = if (selected) onAccent else Color.White.copy(alpha = 0.9f),
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    ),
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -195,7 +242,7 @@ internal fun PlayerQuickSheetOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(end = 4.dp),
+                            .padding(end = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -222,30 +269,52 @@ internal fun PlayerQuickSheetOverlay(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(end = 4.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(QuickChipTrackFill)
-                            .padding(3.dp),
+                            .padding(end = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         PlayerResizeMode.entries.forEach { mode ->
                             val selected = mode == currentResizeMode
-                            Box(
+                            val subtitle = when (mode) {
+                                PlayerResizeMode.Fit -> "Original"
+                                PlayerResizeMode.Fill -> "Crop"
+                                PlayerResizeMode.Zoom -> "Zoom"
+                                PlayerResizeMode.Stretch -> "Wide"
+                            }
+                            Column(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp)
-                                    .clip(QuickChipShape)
-                                    .background(if (selected) accent else Color.Transparent)
+                                    .clip(QuickResizeCardShape)
+                                    .background(if (selected) accent.copy(alpha = 0.2f) else QuickChipTrackFill)
+                                    .border(
+                                        width = if (selected) 1.25.dp else 0.75.dp,
+                                        color = if (selected) accent else Color.White.copy(alpha = 0.1f),
+                                        shape = QuickResizeCardShape,
+                                    )
                                     .clickable {
                                         onSelectResizeMode(mode)
                                         onDismiss()
-                                    },
-                                contentAlignment = Alignment.Center,
+                                    }
+                                    .padding(vertical = 12.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                ResizeModePreviewIcon(
+                                    mode = mode,
+                                    color = if (selected) accent else Color.White.copy(alpha = 0.85f),
+                                )
                                 Text(
                                     text = mode.name,
-                                    color = if (selected) onAccent else Color.White,
-                                    fontSize = 13.sp,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.92f),
+                                    fontSize = 12.5.sp,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Text(
+                                    text = subtitle,
+                                    color = if (selected) accent.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.55f),
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Normal,
                                     maxLines = 1,
                                     softWrap = false,
                                 )
@@ -259,6 +328,58 @@ internal fun PlayerQuickSheetOverlay(
 }
 
 @Composable
+private fun ResizeModePreviewIcon(
+    mode: PlayerResizeMode,
+    color: Color,
+) {
+    Box(
+        modifier = Modifier
+            .size(width = 36.dp, height = 22.dp)
+            .drawBehind {
+                val stroke = 1.5.dp.toPx()
+                val corner = CornerRadius(3.dp.toPx())
+                drawRoundRect(
+                    color = color.copy(alpha = 0.45f),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = corner,
+                    style = Stroke(stroke),
+                )
+                val innerTopLeft: Offset
+                val innerSize: Size
+                when (mode) {
+                    PlayerResizeMode.Fit -> {
+                        val h = size.height * 0.58f
+                        innerTopLeft = Offset(stroke + 2.dp.toPx(), (size.height - h) / 2f)
+                        innerSize = Size(size.width - (stroke + 2.dp.toPx()) * 2f, h)
+                    }
+                    PlayerResizeMode.Fill -> {
+                        val pad = stroke + 1.5.dp.toPx()
+                        innerTopLeft = Offset(pad, pad)
+                        innerSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                    }
+                    PlayerResizeMode.Zoom -> {
+                        val w = size.width * 0.62f
+                        val h = size.height * 0.62f
+                        innerTopLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f)
+                        innerSize = Size(w, h)
+                    }
+                    PlayerResizeMode.Stretch -> {
+                        innerTopLeft = Offset(stroke * 0.8f, stroke * 0.8f)
+                        innerSize = Size(size.width - stroke * 1.6f, size.height - stroke * 1.6f)
+                    }
+                }
+                drawRoundRect(
+                    color = color,
+                    topLeft = innerTopLeft,
+                    size = innerSize,
+                    cornerRadius = CornerRadius(2.dp.toPx()),
+                )
+            },
+    )
+}
+
+@Composable
 private fun QuickRoundStepButton(
     icon: ImageVector,
     contentDescription: String,
@@ -269,6 +390,7 @@ private fun QuickRoundStepButton(
             .size(38.dp)
             .clip(CircleShape)
             .background(QuickChipTrackFill)
+            .border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -329,7 +451,10 @@ private fun QuickSpeedTrackBar(
                 drawCircle(
                     color = Color.White,
                     radius = 9.dp.toPx(),
-                    center = Offset(activeX.coerceIn(trackHeight / 2f, (w - trackHeight / 2f).coerceAtLeast(trackHeight / 2f)), size.height / 2f),
+                    center = Offset(
+                        activeX.coerceIn(trackHeight / 2f, (w - trackHeight / 2f).coerceAtLeast(trackHeight / 2f)),
+                        size.height / 2f,
+                    ),
                 )
             },
     )
@@ -364,7 +489,7 @@ internal fun PlayerPanelQuickSwitchBar(
                 .padding(top = 10.dp)
                 .clip(QuickPanelPillShape)
                 .background(QuickPanelPillFill)
-                .border(0.75.dp, QuickSheetBorder, QuickPanelPillShape)
+                .border(0.75.dp, QuickSheetBorderBrush, QuickPanelPillShape)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +519,7 @@ internal fun PlayerPanelQuickSwitchBar(
                     )
                     Text(
                         text = tab.label,
-                        color = if (selected) onAccent else Color.White.copy(alpha = 0.85f),
+                        color = if (selected) onAccent else Color.White.copy(alpha = 0.88f),
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1,

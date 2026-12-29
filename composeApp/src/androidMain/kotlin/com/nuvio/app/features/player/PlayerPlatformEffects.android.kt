@@ -171,6 +171,7 @@ private class AndroidPlayerGestureController(
     private val audioManager: AudioManager,
 ) : PlayerGestureController {
     private val originalBrightness = activity.window.attributes.screenBrightness
+    private var lastAppliedBrightness = -1f
     private var brightnessRestored = false
 
     override fun currentBrightness(): Float {
@@ -184,9 +185,12 @@ private class AndroidPlayerGestureController(
 
     override fun setBrightness(level: Float): Float {
         val target = level.coerceIn(0f, 1f)
-        val attributes = activity.window.attributes
-        attributes.screenBrightness = target
-        activity.window.attributes = attributes
+        if (lastAppliedBrightness < 0f || kotlin.math.abs(target - lastAppliedBrightness) >= 0.01f || target == 0f || target == 1f) {
+            lastAppliedBrightness = target
+            val attributes = activity.window.attributes
+            attributes.screenBrightness = target
+            activity.window.attributes = attributes
+        }
         return target
     }
 

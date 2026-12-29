@@ -130,13 +130,20 @@ internal fun PlayerScreenRuntime.showHorizontalSeekPreview(previewPositionMs: Lo
 }
 
 internal fun PlayerScreenRuntime.showBrightnessFeedback(level: Float) {
-    val percentage = (level.coerceIn(0f, 1f) * 100f).roundToInt()
+    val clamped = level.coerceIn(0f, 1f)
+    val percentage = (clamped * 100f).roundToInt()
+    val current = gestureFeedback
+    if (current?.icon == GestureFeedbackIcon.Brightness &&
+        (current.level?.times(100f)?.roundToInt()) == percentage
+    ) {
+        return
+    }
     showGestureFeedback(
         GestureFeedbackState(
             messageRes = Res.string.compose_player_brightness_level,
             messageArgs = listOf("$percentage%"),
             icon = GestureFeedbackIcon.Brightness,
-            level = level.coerceIn(0f, 1f),
+            level = clamped,
         ),
     )
 }
