@@ -1,6 +1,7 @@
 package com.nuvio.app.core.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -13,6 +14,8 @@ import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.size.Precision
 
 @Composable
 internal actual fun NuvioAsyncImage(
@@ -35,9 +38,28 @@ internal actual fun NuvioAsyncImage(
     imageLoader: ImageLoader?,
     desktopAnimation: NuvioDesktopAnimation,
 ) {
+    val platformContext = LocalPlatformContext.current
+    val resolvedModel = remember(model, desktopImageScaling, platformContext) {
+        if (desktopImageScaling != NuvioDesktopImageScaling.Card) {
+            model
+        } else {
+            when (model) {
+                is ImageRequest -> model.newBuilder()
+                    .size(DesktopCardDecodeSizePx)
+                    .precision(Precision.INEXACT)
+                    .build()
+                is String -> ImageRequest.Builder(platformContext)
+                    .data(model)
+                    .size(DesktopCardDecodeSizePx)
+                    .precision(Precision.INEXACT)
+                    .build()
+                else -> model
+            }
+        }
+    }
     AsyncImage(
-        model = model,
-        imageLoader = imageLoader ?: SingletonImageLoader.get(LocalPlatformContext.current),
+        model = resolvedModel,
+        imageLoader = imageLoader ?: SingletonImageLoader.get(platformContext),
         contentDescription = contentDescription,
         modifier = modifier,
         placeholder = placeholder,

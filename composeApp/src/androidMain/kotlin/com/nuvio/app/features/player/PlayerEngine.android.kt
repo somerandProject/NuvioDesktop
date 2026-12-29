@@ -1111,6 +1111,7 @@ private fun ExoPlayerSurface(
                 override val playbackEngine = AndroidPlaybackEngine.ExoPlayer
 
                 private val audioTrackCache = AudioTrackCache()
+                private val subtitleTrackCache = SubtitleTrackCache()
 
                 override fun play() {
                     exoPlayer.playWhenReady = true
@@ -1181,14 +1182,8 @@ private fun ExoPlayerSurface(
                     )
                 }
 
-                override fun getSubtitleTracks(): List<SubtitleTrack> {
-                    val tracks = exoPlayer.extractSubtitleTracks(context)
-                    Log.d(TAG, "getSubtitleTracks: found ${tracks.size} tracks")
-                    tracks.forEach { t ->
-                        Log.d(TAG, "  track idx=${t.index} id=${t.id} label='${t.label}' lang=${t.language} selected=${t.isSelected}")
-                    }
-                    return tracks
-                }
+                override fun getSubtitleTracks(): List<SubtitleTrack> =
+                    subtitleTrackCache.tracks(exoPlayer, context)
 
                 override fun selectAudioTrack(index: Int) {
                     exoPlayer.selectTrackByIndex(C.TRACK_TYPE_AUDIO, index)
@@ -2495,29 +2490,46 @@ private class NuvioLibmpvView(
                 executeMpv { mpv.setPropertyBoolean("mute", muted) }
             }
 
-            override fun getAudioTracks(): List<AudioTrack> =
-                latestAudioTracks.mapIndexed { index, track ->
-                    AudioTrack(
-                        index = index,
-                        id = track.id.toString(),
-                        label = track.label,
-                        language = track.language,
-                        isSelected = track.isSelected,
-                    )
-                }
+            private var cachedAudioSource: List<LibmpvTrack>? = null
+            private var cachedAudioTracks: List<AudioTrack> = emptyList()
+            private var cachedSubtitleSource: List<LibmpvTrack>? = null
+            private var cachedSubtitleTracks: List<SubtitleTrack> = emptyList()
 
-            override fun getSubtitleTracks(): List<SubtitleTrack> =
-                latestSubtitleTracks.mapIndexed { index, track ->
-                    SubtitleTrack(
-                        index = index,
-                        id = track.id.toString(),
-                        label = track.label,
-                        language = track.language,
-                        isSelected = track.isSelected,
-                        isForced = track.isForced,
-                        formatBadge = track.formatBadge,
-                    )
+            override fun getAudioTracks(): List<AudioTrack> {
+                val source = latestAudioTracks
+                if (source !== cachedAudioSource) {
+                    cachedAudioSource = source
+                    cachedAudioTracks = source.mapIndexed { index, track ->
+                        AudioTrack(
+                            index = index,
+                            id = track.id.toString(),
+                            label = track.label,
+                            language = track.language,
+                            isSelected = track.isSelected,
+                        )
+                    }
                 }
+                return cachedAudioTracks
+            }
+
+            override fun getSubtitleTracks(): List<SubtitleTrack> {
+                val source = latestSubtitleTracks
+                if (source !== cachedSubtitleSource) {
+                    cachedSubtitleSource = source
+                    cachedSubtitleTracks = source.mapIndexed { index, track ->
+                        SubtitleTrack(
+                            index = index,
+                            id = track.id.toString(),
+                            label = track.label,
+                            language = track.language,
+                            isSelected = track.isSelected,
+                            isForced = track.isForced,
+                            formatBadge = track.formatBadge,
+                        )
+                    }
+                }
+                return cachedSubtitleTracks
+            }
 
             override fun selectAudioTrack(index: Int) {
                 if (index < 0) {
@@ -3324,6 +3336,22 @@ private class AudioTrackCache {
             tracks = player.extractAudioTracks(context)
         }
         return tracks
+    }
+}
+
+/** Caches the subtitle track list and rebuilds/logs it only when tracks actually change. */
+private class SubtitleTrackCache {
+    private var lastTracks: androidx.media3.common.Tracks? = null
+    private var cached: List<SubtitleTrack> = emptyList()
+
+    fun tracks(player: ExoPlayer, context: Context): List<SubtitleTrack> {
+        val current = player.currentTracks
+        if (current !== lastTracks && current != lastTracks) {
+            lastTracks = current
+            cached = player.extractSubtitleTracks(context)
+            Log.d(TAG, "getSubtitleTracks: found ${cached.size} tracks")
+        }
+        return cached
     }
 }
 

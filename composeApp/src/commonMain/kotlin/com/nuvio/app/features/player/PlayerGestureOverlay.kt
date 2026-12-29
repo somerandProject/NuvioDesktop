@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,7 +97,7 @@ private fun PlayerGestureFeedback(
     horizontalPadding: Dp,
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize()) {
             when (feedback.icon) {
                 GestureFeedbackIcon.Brightness, GestureFeedbackIcon.Volume, GestureFeedbackIcon.VolumeMuted -> {
                     val isBrightness = feedback.icon == GestureFeedbackIcon.Brightness
@@ -106,7 +105,7 @@ private fun PlayerGestureFeedback(
                         if (isBrightness) Res.string.compose_player_brightness else Res.string.compose_player_volume,
                     )
                     val level = feedback.level?.coerceIn(0f, 1f) ?: 0f
-                    val trackHeight = minOf(maxHeight / 4, 104.dp)
+                    val trackHeight = 96.dp
                     val animatedLevel by animateFloatAsState(level, tween(80), label = "playerGestureLevel")
                     val percent = (level * 100f).roundToInt()
                     Column(

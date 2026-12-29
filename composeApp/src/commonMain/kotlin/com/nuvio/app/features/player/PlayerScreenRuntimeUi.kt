@@ -846,8 +846,8 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
     AnimatedVisibility(
         visible = (controlsVisible || folded || showParentalGuide) && !playerControlsLocked && !isInPip &&
             !(folded && isPanelOpen),
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(tween(140)),
+        exit = fadeOut(tween(140)),
     ) {
         PlayerControlsShell(
             title = title,

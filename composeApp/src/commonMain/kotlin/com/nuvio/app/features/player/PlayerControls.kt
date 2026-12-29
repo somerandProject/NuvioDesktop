@@ -84,6 +84,16 @@ import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import com.nuvio.app.core.i18n.localizedEpisodeTitle
 
+private val PlayerTopScrimBrush = Brush.verticalGradient(
+    colors = listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent),
+)
+private val PlayerBottomLegacyScrimBrush = Brush.verticalGradient(
+    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)),
+)
+private val PlayerBottomScrimBrush = Brush.verticalGradient(
+    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)),
+)
+
 @Composable
 internal fun PlayerControlsShell(
     title: String,
@@ -196,14 +206,7 @@ internal fun PlayerControlsShell(
                 .fillMaxWidth()
                 .height(160.dp)
                 .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.7f),
-                            Color.Transparent,
-                        ),
-                    ),
-                ),
+                .background(PlayerTopScrimBrush),
         )
 
         Box(
@@ -211,14 +214,7 @@ internal fun PlayerControlsShell(
                 .fillMaxWidth()
                 .height(if (useLegacyLayout) 220.dp else 260.dp)
                 .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = if (useLegacyLayout) 0.7f else 0.8f),
-                        ),
-                    ),
-                ),
+                .background(if (useLegacyLayout) PlayerBottomLegacyScrimBrush else PlayerBottomScrimBrush),
         )
 
         Box(
