@@ -916,8 +916,20 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onTogglePlayback = { togglePlayback() },
             onSeekBack = { seekBy(-10_000L) },
             onSeekForward = { seekBy(10_000L) },
-            onResizeModeClick = { cycleResizeMode() },
-            onSpeedClick = { cyclePlaybackSpeed() },
+            onResizeModeClick = {
+                if (isDesktop) {
+                    cycleResizeMode()
+                } else {
+                    activeQuickSheet = if (activeQuickSheet == PlayerQuickSheet.Resize) null else PlayerQuickSheet.Resize
+                }
+            },
+            onSpeedClick = {
+                if (isDesktop) {
+                    cyclePlaybackSpeed()
+                } else if (!partyBlocksControl()) {
+                    activeQuickSheet = if (activeQuickSheet == PlayerQuickSheet.Speed) null else PlayerQuickSheet.Speed
+                }
+            },
             onSubtitleClick = {
                 refreshTracks()
                 showSubtitleModal = true
@@ -2445,5 +2457,52 @@ private fun PlayerScreenRuntime.RenderPlayerModals() {
             },
             onDismiss = { showSwitchEngineConfirm = false },
         )
+    }
+    if (!isDesktop) {
+        val quickSheet = activeQuickSheet
+        if (quickSheet != null) {
+            val currentSpeed = if (quickSheet == PlayerQuickSheet.Speed) playbackSnapshot.playbackSpeed else 1f
+            PlayerQuickSheetOverlay(
+                sheet = quickSheet,
+                currentSpeed = currentSpeed,
+                currentResizeMode = resizeMode,
+                onSelectSpeed = { speed -> selectPlaybackSpeed(speed) },
+                onSelectResizeMode = { mode -> selectResizeMode(mode) },
+                onDismiss = { activeQuickSheet = null },
+            )
+        }
+        val activePanelTab = when {
+            showSourcesPanel -> PlayerQuickPanelTab.Sources
+            showSubtitleModal -> PlayerQuickPanelTab.Subtitles
+            showAudioModal -> PlayerQuickPanelTab.Audio
+            showEpisodesPanel -> PlayerQuickPanelTab.Episodes
+            else -> null
+        }
+        if (activePanelTab != null) {
+            PlayerPanelQuickSwitchBar(
+                activeTab = activePanelTab,
+                showSources = activeVideoId != null,
+                showEpisodes = isSeries,
+                onSelectTab = { target ->
+                    showSourcesPanel = false
+                    showSubtitleModal = false
+                    showAudioModal = false
+                    showEpisodesPanel = false
+                    episodeStreamsPanelState = EpisodeStreamsPanelState()
+                    when (target) {
+                        PlayerQuickPanelTab.Sources -> openSourcesPanel()
+                        PlayerQuickPanelTab.Subtitles -> {
+                            refreshTracks()
+                            showSubtitleModal = true
+                        }
+                        PlayerQuickPanelTab.Audio -> {
+                            refreshTracks()
+                            showAudioModal = true
+                        }
+                        PlayerQuickPanelTab.Episodes -> openEpisodesPanel()
+                    }
+                },
+            )
+        }
     }
 }
