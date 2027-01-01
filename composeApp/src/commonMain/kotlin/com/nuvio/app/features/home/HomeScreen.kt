@@ -76,6 +76,7 @@ import com.nuvio.app.features.tracking.WatchProgressSource
 import com.nuvio.app.features.watched.WatchedItem
 import com.nuvio.app.features.watched.WatchedRepository
 import com.nuvio.app.features.watched.WatchedUiState
+import com.nuvio.app.features.watched.buildWatchHistorySection
 import com.nuvio.app.features.watched.episodePlaybackId
 import com.nuvio.app.features.watched.resolveWatchedBadgesBulk
 import com.nuvio.app.features.watched.watchedItemKey
@@ -277,6 +278,12 @@ fun HomeScreen(
 
     val nextUpWatchedItems = remember(watchedUiState.items, progressProviderOwnsCompletedHistory) {
         if (progressProviderOwnsCompletedHistory) emptyList() else watchedUiState.items
+    }
+    val historySection = remember(watchedUiState.items, watchProgressUiState.entries) {
+        buildWatchHistorySection(
+            watchedItems = watchedUiState.items,
+            watchProgressEntries = watchProgressUiState.entries,
+        )
     }
 
     val effectiveWatchProgressEntries = remember(
@@ -1252,6 +1259,14 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    homeHistorySection(
+                        section = historySection,
+                        sectionPadding = homeSectionPadding,
+                        watchedKeys = watchedUiState.watchedKeys,
+                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                        onPosterClick = onPosterClick,
+                        onPosterLongClick = onPosterLongClick,
+                    )
                     items(
                         count = 3,
                         key = { "home_skeleton_$it" },
@@ -1276,6 +1291,14 @@ fun HomeScreen(
                         onItemClick = onContinueWatchingClick,
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
+                    )
+                    homeHistorySection(
+                        section = historySection,
+                        sectionPadding = homeSectionPadding,
+                        watchedKeys = watchedUiState.watchedKeys,
+                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                        onPosterClick = onPosterClick,
+                        onPosterLongClick = onPosterLongClick,
                     )
                     item(key = "home_empty", contentType = "empty") {
                         when {
@@ -1378,6 +1401,14 @@ fun HomeScreen(
                         onItemLongPress = onContinueWatchingLongPress,
                         disintegrationRequest = continueWatchingDisintegrationRequest,
                     )
+                    homeHistorySection(
+                        section = historySection,
+                        sectionPadding = homeSectionPadding,
+                        watchedKeys = watchedUiState.watchedKeys,
+                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                        onPosterClick = onPosterClick,
+                        onPosterLongClick = onPosterLongClick,
+                    )
 
                     keyedEnabledHomeItems.forEach { keyedSettingsItem ->
                         val settingsItem = keyedSettingsItem.value
@@ -1437,6 +1468,30 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+private fun LazyListScope.homeHistorySection(
+    section: HomeCatalogSection?,
+    sectionPadding: Dp,
+    watchedKeys: Set<String>,
+    fullyWatchedSeriesKeys: Set<String>,
+    onPosterClick: ((MetaPreview) -> Unit)?,
+    onPosterLongClick: ((MetaPreview) -> Unit)?,
+) {
+    if (section == null || section.items.isEmpty()) return
+    item(key = "home_watch_history", contentType = "catalog") {
+        HomeCatalogRowSection(
+            section = section,
+            entries = section.items,
+            modifier = Modifier.padding(bottom = 12.dp),
+            sectionPadding = sectionPadding,
+            onViewAllClick = null,
+            watchedKeys = watchedKeys,
+            fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+            onPosterClick = onPosterClick,
+            onPosterLongClick = onPosterLongClick,
+        )
     }
 }
 

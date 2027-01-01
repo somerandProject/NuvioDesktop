@@ -72,6 +72,8 @@ import com.nuvio.app.core.ui.posterGridColumnCountForCatalogWidth
 import com.nuvio.app.features.home.components.posterGridColumnCountForWidth
 import com.nuvio.app.isDesktop
 import com.nuvio.app.features.watched.WatchedRepository
+import com.nuvio.app.features.watched.buildWatchHistorySection
+import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -121,6 +123,7 @@ fun SearchScreen(
     LaunchedEffect(Unit) {
         AddonRepository.initialize()
         WatchedRepository.ensureLoaded()
+        WatchProgressRepository.ensureLoaded()
         SearchHistoryRepository.ensureLoaded()
     }
 
@@ -133,7 +136,14 @@ fun SearchScreen(
     }.collectAsStateWithLifecycle()
     val recentSearches by SearchHistoryRepository.uiState.collectAsStateWithLifecycle()
     val watchedUiState by WatchedRepository.uiState.collectAsStateWithLifecycle()
+    val watchProgressUiState by WatchProgressRepository.uiState.collectAsStateWithLifecycle()
     val fullyWatchedSeriesKeys by WatchedRepository.fullyWatchedSeriesKeys.collectAsStateWithLifecycle()
+    val historySection = remember(watchedUiState.items, watchProgressUiState.entries) {
+        buildWatchHistorySection(
+            watchedItems = watchedUiState.items,
+            watchProgressEntries = watchProgressUiState.entries,
+        )
+    }
     val networkStatusUiState by NetworkStatusRepository.uiState.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var lastRequestedQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -346,6 +356,21 @@ fun SearchScreen(
                         recentSearches = recentSearches,
                         onSearchPress = { recentQuery -> query = recentQuery },
                         onRemoveSearch = SearchHistoryRepository::removeSearch,
+                    )
+                }
+            }
+            if (historySection != null) {
+                item(key = "search_watch_history", contentType = "catalog") {
+                    HomeCatalogRowSection(
+                        section = historySection,
+                        entries = historySection.items,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                        sectionPadding = homeSectionPadding,
+                        onViewAllClick = null,
+                        watchedKeys = watchedUiState.watchedKeys,
+                        fullyWatchedSeriesKeys = fullyWatchedSeriesKeys,
+                        onPosterClick = onPosterClick,
+                        onPosterLongClick = onPosterLongClick,
                     )
                 }
             }
