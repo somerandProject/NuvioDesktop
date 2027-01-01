@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
@@ -75,6 +76,7 @@ import com.nuvio.app.features.watchprogress.WatchProgressRepository
 import com.nuvio.app.navigation.AppRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -250,8 +252,15 @@ internal fun AppGate(
             ProfileRepository.switchToProfile(profile.profileIndex)
             warmProfileBoundRepositories()
             if (sync) {
-                withContext(Dispatchers.Default) {
-                    SyncManager.pullAllForProfile(profile.profileIndex)
+                if (introPending) {
+                    scope.launch(Dispatchers.Default) {
+                        snapshotFlow { introPending }.first { !it }
+                        SyncManager.pullAllForProfile(profile.profileIndex)
+                    }
+                } else {
+                    withContext(Dispatchers.Default) {
+                        SyncManager.pullAllForProfile(profile.profileIndex)
+                    }
                 }
             }
         } finally {
@@ -520,7 +529,7 @@ internal fun AppGate(
     val showAuth = gateScreen == AppGateScreen.Auth.name
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
-            targetState = if (introPending && showAuth) AppGateScreen.Loading.name else gateScreen,
+            targetState = if (introPending) AppGateScreen.Loading.name else gateScreen,
             label = "app_gate",
             transitionSpec = {
                 val enter = if (targetState == AppGateScreen.Main.name) {
