@@ -845,6 +845,15 @@ internal class NativePlayerController(
         val isLoading = NativePlayerBridge.isLoading(current)
         val isEnded = NativePlayerBridge.isEnded(current)
         val videoSize = desktopMpvVideoSize { name -> NativePlayerBridge.stringProperty(current, name) }
+        val networkSpeedBytesPerSec = if (controlsState.controlsVisible) {
+            NativePlayerBridge.stringProperty(current, "cache-speed")
+                .toDoubleOrNull()
+                ?.toLong()
+                ?.coerceAtLeast(0L)
+                ?: 0L
+        } else {
+            -1L
+        }
         fallbackUserAgentHostToRemember?.let { url ->
             if (!isLoading && videoSize.width > 0) {
                 fallbackUserAgentHostToRemember = null
@@ -861,6 +870,7 @@ internal class NativePlayerController(
             playbackSpeed = normalizePlaybackSpeed(NativePlayerBridge.speed(current)),
             videoWidth = videoSize.width,
             videoHeight = videoSize.height,
+            networkSpeedBytesPerSec = networkSpeedBytesPerSec,
         )
     }
 
@@ -1888,6 +1898,12 @@ private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageRea
         appendJsonField("showFullVideoBuffer", showFullVideoBuffer)
         append(',')
         appendJsonField("fullVideoBufferEnabled", fullVideoBufferEnabled)
+        append(',')
+        appendJsonField("networkSpeedValue", networkSpeedValue)
+        append(',')
+        appendJsonField("networkSpeedUnit", networkSpeedUnit)
+        append(',')
+        appendJsonField("networkSpeedTier", networkSpeedTier)
         append(',')
         appendJsonField("showSources", showSources)
         append(',')

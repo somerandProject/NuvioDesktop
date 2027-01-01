@@ -737,6 +737,27 @@ private fun PlayerScreenRuntime.buildDesktopPlayerControlsState(
         showFullVideoBuffer = playerController?.supportsFullVideoBuffer == true,
         fullVideoBufferEnabled = fullVideoBufferEnabled,
         fullVideoBufferLabel = if (fullVideoBufferEnabled) "Full video buffer on" else "Load full video",
+        networkSpeedValue = if (controlsVisible && !playerControlsLocked && !showParentalGuide && playbackSnapshot.networkSpeedBytesPerSec >= 0L) {
+            formatNetworkSpeedParts(playbackSnapshot.networkSpeedBytesPerSec).first
+        } else {
+            ""
+        },
+        networkSpeedUnit = if (controlsVisible && !playerControlsLocked && !showParentalGuide && playbackSnapshot.networkSpeedBytesPerSec >= 0L) {
+            formatNetworkSpeedParts(playbackSnapshot.networkSpeedBytesPerSec).second
+        } else {
+            ""
+        },
+        networkSpeedTier = if (controlsVisible && !playerControlsLocked && !showParentalGuide && playbackSnapshot.networkSpeedBytesPerSec >= 0L) {
+            val bytes = playbackSnapshot.networkSpeedBytesPerSec
+            when {
+                bytes <= 0L -> 0
+                bytes < 512L * 1024L -> 1
+                bytes < (5L * 1024L * 1024L) / 2L -> 2
+                else -> 3
+            }
+        } else {
+            0
+        },
         showSources = activeVideoId != null,
         showEpisodes = isSeries,
         showExternalPlayer = if (isDesktop) canOpenExternalPlayer() else args.onOpenInExternalPlayer != null,

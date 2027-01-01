@@ -41,6 +41,9 @@ const subtitlesLabel = document.getElementById("subtitlesLabel");
 const audioLabel = document.getElementById("audioLabel");
 const sourcesLabel = document.getElementById("sourcesLabel");
 const episodesLabel = document.getElementById("episodesLabel");
+const networkSpeedPill = document.getElementById("networkSpeedPill");
+const networkSpeedValue = document.getElementById("networkSpeedValue");
+const networkSpeedUnit = document.getElementById("networkSpeedUnit");
 const fullBufferButton = document.getElementById("fullBufferButton");
 const submitIntroButton = document.getElementById("submitIntroButton");
 const videoSettingsButton = document.getElementById("videoSettingsButton");
@@ -2874,6 +2877,15 @@ const renderChrome = () => {
   setVisible(externalPlayerButton, Boolean(state.showExternalPlayer));
   setAttr(externalPlayerButton, "aria-label", state.externalPlayerLabel);
   setAttr(externalPlayerButton, "title", state.externalPlayerLabel);
+  if (networkSpeedPill) {
+    const showSpeed = Boolean(state.networkSpeedValue) && !state.showParentalGuide;
+    networkSpeedPill.hidden = !showSpeed;
+    if (showSpeed) {
+      networkSpeedPill.dataset.tier = String(state.networkSpeedTier || 0);
+      setTextContent(networkSpeedValue, state.networkSpeedValue || "0");
+      setTextContent(networkSpeedUnit, state.networkSpeedUnit || "KB/s");
+    }
+  }
   setVisible(fullBufferButton, Boolean(state.showFullVideoBuffer));
   if (fullBufferButton) {
     const fullBufferOn = Boolean(state.fullVideoBufferEnabled);

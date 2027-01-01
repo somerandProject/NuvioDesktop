@@ -187,6 +187,12 @@
     </section>
     <div class="content">
       <header class="header">
+        <div class="network-speed-pill" id="networkSpeedPill" data-tier="0" aria-hidden="true" hidden>
+          <span class="network-speed-dot"></span>
+          <svg class="network-speed-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a1 1 0 0 1 1 1v10.59l3.3-3.3a1 1 0 1 1 1.4 1.42l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.42l3.3 3.3V5a1 1 0 0 1 1-1Z" fill="currentColor"/></svg>
+          <span class="network-speed-value" id="networkSpeedValue">0</span>
+          <span class="network-speed-unit" id="networkSpeedUnit">KB/s</span>
+        </div>
         <nav class="header-actions" aria-label="Player actions">
           <button class="header-button" id="fullBufferButton" data-command="toggleFullBuffer" aria-pressed="false" aria-label="Load full video" hidden><svg><use href="#icon-cloud-download"></use></svg></button>
           <button class="header-button" id="submitIntroButton" data-command="submitIntro" aria-label="Submit intro"><svg><use href="#icon-flag"></use></svg></button>

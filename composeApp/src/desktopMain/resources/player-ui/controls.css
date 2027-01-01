@@ -168,6 +168,7 @@ button:disabled {
 .skip-prompt,
 .next-episode-card,
 .header-actions,
+.network-speed-pill,
 .center-controls,
 .progress {
   transition: opacity 160ms ease;
@@ -180,6 +181,7 @@ button:disabled {
 .player.native-resizing .skip-prompt,
 .player.native-resizing .next-episode-card,
 .player.native-resizing .header-actions,
+.player.native-resizing .network-speed-pill,
 .player.native-resizing .center-controls,
 .player.native-resizing .progress,
 .player.native-resizing .modal-layer,
@@ -188,7 +190,8 @@ button:disabled {
 }
 
 /* The open panel's scrim covers these buttons: they would look active but every click lands on the scrim. */
-.player.modal-open .header-actions {
+.player.modal-open .header-actions,
+.player.modal-open .network-speed-pill {
   opacity: 0;
   pointer-events: none;
 }
@@ -197,6 +200,7 @@ button:disabled {
 .player.chrome-hidden .bottom-gradient,
 .player.chrome-hidden .metadata,
 .player.chrome-hidden .header-actions,
+.player.chrome-hidden .network-speed-pill,
 .player.chrome-hidden .center-controls,
 .player.chrome-hidden .progress,
 .player.info-open .top-gradient,
@@ -229,6 +233,7 @@ button:disabled {
 .player.error-active .skip-prompt,
 .player.error-active .next-episode-card,
 .player.error-active .header-actions,
+.player.error-active .network-speed-pill,
 .player.error-active .center-controls,
 .player.error-active .progress,
 .player.error-active .modal-layer {
@@ -414,9 +419,75 @@ button:disabled {
   left: var(--hp);
   right: var(--hp);
   display: flex;
-  justify-content: flex-end;
-  align-items: flex-start;
+  justify-content: space-between;
+  align-items: center;
   gap: 18px;
+}
+
+.network-speed-pill {
+  --speed-accent: rgba(255, 255, 255, 0.45);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(11, 14, 20, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.network-speed-pill[hidden] {
+  display: none;
+}
+
+.network-speed-pill[data-tier="1"] {
+  --speed-accent: #fbbf24;
+}
+
+.network-speed-pill[data-tier="2"] {
+  --speed-accent: #38bdf8;
+}
+
+.network-speed-pill[data-tier="3"] {
+  --speed-accent: #34d399;
+}
+
+.network-speed-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--speed-accent);
+  transition: background-color 220ms ease;
+}
+
+.network-speed-arrow {
+  width: 13px;
+  height: 13px;
+  color: var(--speed-accent);
+  transition: color 220ms ease;
+}
+
+.network-speed-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.network-speed-unit {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.player.pip-mode .network-speed-pill {
+  display: none;
 }
 
 .metadata {
@@ -872,6 +943,7 @@ button:disabled {
   gap: 10px;
   align-items: center;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .header-button {
