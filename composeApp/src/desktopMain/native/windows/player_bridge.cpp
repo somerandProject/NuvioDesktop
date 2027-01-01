@@ -1902,7 +1902,7 @@ private:
                     std::wstring cacheDir(tempPathBuf, tempLen);
                     cacheDir += L"nuvio-mpv-cache";
                     CreateDirectoryW(cacheDir.c_str(), nullptr);
-                    setMpvOptionStringLocked("demuxer-cache-dir", toUtf8(cacheDir));
+                    setMpvOptionStringLocked("demuxer-cache-dir", toUtf8(cacheDir).c_str());
                 }
             }
             setMpvOptionStringLocked("cache-on-disk", "yes");
