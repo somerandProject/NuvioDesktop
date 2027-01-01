@@ -284,7 +284,7 @@ internal fun AppTabHost(
             AppScreenTab.History -> {
                 HistoryScreen(
                     modifier = contentModifier,
-                    topChromePadding = state.topChromePadding,
+                    topChromePadding = state.topChromePadding ?: 0.dp,
                     scrollToTopRequests = requests.historyScrollToTopRequests,
                     onPosterClick = actions.onPosterClick,
                     onPosterLongClick = actions.onPosterLongClick,

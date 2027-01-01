@@ -116,7 +116,7 @@ fun HistoryScreen(
     val safeBottom = nuvioSafeBottomPadding()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val horizontalPadding = homeSectionHorizontalPaddingForWidth(maxWidth)
+        val horizontalPadding = homeSectionHorizontalPaddingForWidth(maxWidth.value)
         val columns = posterGridColumnCountForViewport(
             screenWidth = maxWidth,
             screenHeight = maxHeight,

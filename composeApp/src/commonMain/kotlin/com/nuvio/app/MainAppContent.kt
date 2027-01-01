@@ -1522,6 +1522,7 @@ internal fun MainAppContent(
                         val tabName = when (selectedTab) {
                             AppScreenTab.Home -> "home"
                             AppScreenTab.Search -> "search"
+                            AppScreenTab.History -> "history"
                             AppScreenTab.Library -> "library"
                             AppScreenTab.Settings -> "settings"
                         }
