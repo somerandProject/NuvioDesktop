@@ -1895,6 +1895,7 @@ private:
             setMpvOptionStringLocked("demuxer-max-bytes", "150MiB");
             setMpvOptionStringLocked("demuxer-max-back-bytes", "50MiB");
             setMpvOptionStringLocked("demuxer-seekable-cache", "yes");
+            setMpvOptionStringLocked("cache-on-disk", "yes");
             setMpvOptionStringLocked(
                 "stream-lavf-o",
                 "reconnect=1,reconnect_on_network_error=1,reconnect_on_http_error=%23%408,429,500,502,503,504,reconnect_delay_max=15"

@@ -2037,6 +2037,9 @@ JNIEXPORT jlong JNICALL NP(create)(
         // a black gap. (This also makes mpv_initialize itself surface GPU-context
         // failures, which the attempt loop below relies on.)
         mpv_set_option_string(m, "force-window", "immediate");
+        mpv_set_option_string(m, "cache-on-disk", "yes");
+        mpv_set_option_string(m, "demuxer-max-bytes", "150MiB");
+        mpv_set_option_string(m, "demuxer-max-back-bytes", "50MiB");
         // Force an X11 GPU context so mpv embeds into the host window's X11
         // "wid". Under a Wayland session mpv would otherwise pick its native
         // Wayland backend, which cannot embed into a foreign surface and opens

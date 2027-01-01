@@ -1324,13 +1324,11 @@ internal class NativePlayerController(
         val current = handle.takeIf { it != 0L } ?: return
         if (enabled) {
             NativePlayerBridge.setStringProperty(current, "cache", "yes")
-            NativePlayerBridge.setStringProperty(current, "cache-on-disk", "yes")
             NativePlayerBridge.setStringProperty(current, "demuxer-max-bytes", "4GiB")
             NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "36000")
         } else {
             NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "20")
             NativePlayerBridge.setStringProperty(current, "demuxer-max-bytes", "150MiB")
-            NativePlayerBridge.setStringProperty(current, "cache-on-disk", "no")
         }
     }
 

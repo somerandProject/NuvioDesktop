@@ -2173,6 +2173,8 @@ private class NuvioLibmpvView(
         mpv.setOptionString("ytdl", "no").logIfMpvError("ytdl")
         mpv.setOptionString("tls-verify", "yes")
         mpv.setOptionString("tls-ca-file", "${context.filesDir.path}/cacert.pem")
+        mpv.setOptionString("demuxer-cache-dir", context.cacheDir.path).logIfMpvError("demuxer-cache-dir")
+        mpv.setOptionString("cache-on-disk", "yes").logIfMpvError("cache-on-disk")
         mpv.setOptionString("demuxer-max-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-bytes")
         mpv.setOptionString("demuxer-max-back-bytes", "${libmpvCacheBytes()}").logIfMpvError("demuxer-max-back-bytes")
         // Room above 100% for the player's amplification (+10 dB is about 316%).
@@ -2502,13 +2504,11 @@ private class NuvioLibmpvView(
                 val capBytes = (usable - 1024L * 1024L * 1024L)
                     .coerceIn(512L * 1024L * 1024L, 4L * 1024L * 1024L * 1024L)
                 mpv.setPropertyString("cache", "yes")
-                mpv.setPropertyString("cache-on-disk", "yes")
                 mpv.setPropertyString("demuxer-max-bytes", "$capBytes")
                 mpv.setPropertyString("demuxer-readahead-secs", "36000")
             } else {
                 mpv.setPropertyString("demuxer-readahead-secs", "20")
                 mpv.setPropertyString("demuxer-max-bytes", "${libmpvCacheBytes()}")
-                mpv.setPropertyString("cache-on-disk", "no")
             }
         }
     }
