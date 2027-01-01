@@ -204,6 +204,9 @@ internal fun PlayerScreenRuntime.RenderPlayerRuntimeUi(
         }
     }
     val playerSurfaceSourceUrl = if (isP2pPlaybackActive) p2pResolvedSourceUrl else activeSourceUrl
+    LaunchedEffect(playerSurfaceSourceUrl) {
+        fullVideoBufferEnabled = false
+    }
     val initialPositionRequestKey = currentInitialPositionRequestKey()
     val currentPlayerSurfaceSource = playerSurfaceSourceUrl?.let { sourceUrl ->
         PlayerSurfaceSource(
@@ -731,6 +734,9 @@ private fun PlayerScreenRuntime.buildDesktopPlayerControlsState(
             playerSettingsUiState.introDbApiKey.isNotBlank() &&
             !activeSubmitIntroImdbId().isNullOrBlank(),
         showVideoSettings = isIos,
+        showFullVideoBuffer = playerController?.supportsFullVideoBuffer == true,
+        fullVideoBufferEnabled = fullVideoBufferEnabled,
+        fullVideoBufferLabel = if (fullVideoBufferEnabled) "Full video buffer on" else "Load full video",
         showSources = activeVideoId != null,
         showEpisodes = isSeries,
         showExternalPlayer = if (isDesktop) canOpenExternalPlayer() else args.onOpenInExternalPlayer != null,
@@ -1003,6 +1009,12 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             } else {
                 null
             },
+            fullVideoBufferEnabled = fullVideoBufferEnabled,
+            onFullVideoBufferToggle = if (playerController?.supportsFullVideoBuffer == true) {
+                { toggleFullVideoBuffer() }
+            } else {
+                null
+            },
             onStreamInfoClick = { openStreamInfo() },
             parentalWarnings = parentalWarnings,
             showParentalGuide = showParentalGuide,
@@ -1143,6 +1155,9 @@ private fun PlayerScreenRuntime.handlePlayerControlsAction(action: PlayerControl
                 controlsVisible = true
             }
         }
+        PlayerControlsAction.ToggleFullVideoBuffer -> {
+            toggleFullVideoBuffer()
+        }
         PlayerControlsAction.PictureInPicture -> {
             togglePlayerPictureInPicture()
         }
@@ -1156,6 +1171,25 @@ private fun PlayerScreenRuntime.handlePlayerControlsAction(action: PlayerControl
         }
     }
     return true
+}
+
+internal fun PlayerScreenRuntime.toggleFullVideoBuffer() {
+    val controller = playerController ?: return
+    if (!controller.supportsFullVideoBuffer) return
+    val next = !fullVideoBufferEnabled
+    fullVideoBufferEnabled = next
+    controller.setFullVideoBufferEnabled(next)
+    val message = if (next) {
+        "Buffering full video for offline playback"
+    } else {
+        "Full video buffering off"
+    }
+    if (isDesktop) {
+        playerNotificationMessage = message
+        playerNotificationToken += 1L
+    } else {
+        com.nuvio.app.core.ui.NuvioToastController.show(message, 2_500L)
+    }
 }
 
 internal fun PlayerScreenRuntime.handlePlayerControlsEvent(type: String, value: Double): Boolean {

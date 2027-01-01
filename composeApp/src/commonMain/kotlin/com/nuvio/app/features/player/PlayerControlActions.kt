@@ -21,6 +21,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Toc
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Info
@@ -68,6 +70,8 @@ internal fun PlayerToolbar(
     showNetworkSpeed: Boolean = true,
     onPartyClick: (() -> Unit)? = null,
     partyActive: Boolean = false,
+    fullVideoBufferEnabled: Boolean = false,
+    onFullVideoBufferToggle: (() -> Unit)? = null,
     onSwitchEngineClick: (() -> Unit)? = null,
 ) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -75,6 +79,14 @@ internal fun PlayerToolbar(
             PlayerNetworkSpeedBadge()
         }
         Spacer(Modifier.weight(1f))
+        if (onFullVideoBufferToggle != null) {
+            PlayerAction(
+                description = if (fullVideoBufferEnabled) "Full video buffer on" else "Load full video",
+                icon = if (fullVideoBufferEnabled) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
+                onClick = onFullVideoBufferToggle,
+                tint = if (fullVideoBufferEnabled) MaterialTheme.colorScheme.primary else Color.White,
+            )
+        }
         if (onSwitchEngineClick != null) {
             PlayerAction(
                 description = stringResource(Res.string.cd_switch_player_engine),

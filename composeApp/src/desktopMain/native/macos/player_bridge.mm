@@ -3825,6 +3825,23 @@ Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_stringProperty(
     return env->NewStringUTF(value.UTF8String);
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setStringProperty(
+    JNIEnv *env,
+    jobject /* bridge */,
+    jlong handle,
+    jstring name,
+    jstring value
+) {
+    if (handle == 0 || name == nullptr || value == nullptr) return;
+    MpvWebPlayer *player = (__bridge MpvWebPlayer *)(void *)(intptr_t)handle;
+    const char *nameChars = env->GetStringUTFChars(name, nullptr);
+    const char *valChars = env->GetStringUTFChars(value, nullptr);
+    [player setStringProperty:nameChars value:[NSString stringWithUTF8String:valChars]];
+    env->ReleaseStringUTFChars(name, nameChars);
+    env->ReleaseStringUTFChars(value, valChars);
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_subtitleTracksJson(
     JNIEnv *env,

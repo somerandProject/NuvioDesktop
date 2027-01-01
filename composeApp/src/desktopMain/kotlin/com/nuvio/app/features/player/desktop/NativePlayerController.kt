@@ -1307,6 +1307,23 @@ internal class NativePlayerController(
         handle.takeIf { it != 0L }?.let { NativePlayerBridge.setSubtitleVisible(it, visible) }
     }
 
+    override val supportsFullVideoBuffer: Boolean
+        get() = true
+
+    override fun setFullVideoBufferEnabled(enabled: Boolean) {
+        val current = handle.takeIf { it != 0L } ?: return
+        if (enabled) {
+            NativePlayerBridge.setStringProperty(current, "cache", "yes")
+            NativePlayerBridge.setStringProperty(current, "cache-on-disk", "yes")
+            NativePlayerBridge.setStringProperty(current, "demuxer-max-bytes", "4GiB")
+            NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "36000")
+        } else {
+            NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "20")
+            NativePlayerBridge.setStringProperty(current, "demuxer-max-bytes", "150MiB")
+            NativePlayerBridge.setStringProperty(current, "cache-on-disk", "no")
+        }
+    }
+
     override fun setSubtitleDelayMs(delayMs: Int) {
         val clamped = delayMs.coerceIn(SUBTITLE_DELAY_MIN_MS, SUBTITLE_DELAY_MAX_MS)
         pendingSubtitleDelayMs = clamped
@@ -1530,6 +1547,7 @@ private fun String.toPlayerControlsAction(): PlayerControlsAction? =
         "external" -> PlayerControlsAction.OpenExternalPlayer
         "submitIntro" -> PlayerControlsAction.SubmitIntro
         "videoSettings" -> PlayerControlsAction.VideoSettings
+        "toggleFullBuffer" -> PlayerControlsAction.ToggleFullVideoBuffer
         else -> null
     }
 
@@ -1605,6 +1623,8 @@ private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageRea
         appendJsonField("submitIntroLabel", submitIntroLabel)
         append(',')
         appendJsonField("videoSettingsLabel", videoSettingsLabel)
+        append(',')
+        appendJsonField("fullVideoBufferLabel", fullVideoBufferLabel)
         append(',')
         appendJsonField("playbackErrorTitle", playbackErrorTitle)
         append(',')
@@ -1864,6 +1884,10 @@ private fun PlayerControlsState.toControlsJson(isFullscreen: Boolean, onImageRea
         appendJsonField("showSubmitIntro", showSubmitIntro)
         append(',')
         appendJsonField("showVideoSettings", showVideoSettings)
+        append(',')
+        appendJsonField("showFullVideoBuffer", showFullVideoBuffer)
+        append(',')
+        appendJsonField("fullVideoBufferEnabled", fullVideoBufferEnabled)
         append(',')
         appendJsonField("showSources", showSources)
         append(',')

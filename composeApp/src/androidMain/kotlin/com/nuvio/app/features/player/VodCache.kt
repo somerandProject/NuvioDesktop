@@ -7,11 +7,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSink
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheEvictor
 import androidx.media3.datasource.cache.CacheSpan
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import kotlinx.coroutines.CoroutineScope
@@ -22,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 @UnstableApi
@@ -45,8 +48,120 @@ internal object VodCache {
     private var disabledForSession: Boolean = false
     private var evictor: CountingCacheEvictor? = null
     private var pendingEviction: Job? = null
+    private var prefetchJob: Job? = null
+    @Volatile
+    private var activeWriter: CacheWriter? = null
+    @Volatile
+    private var prefetchCancel: AtomicBoolean? = null
+    @Volatile
+    private var prefetchUrl: String? = null
     private val bytesReadFromCache = AtomicLong(0L)
     private val writeCounters = VodCacheWriteSink.Counters()
+
+    fun wrapSwitchable(
+        context: Context,
+        upstream: DataSource.Factory,
+        url: String,
+        isEnabled: () -> Boolean,
+        sizeMode: VodCacheSizeMode,
+        sizeMb: Int,
+    ): DataSource.Factory {
+        if (!shouldCache(url)) return upstream
+        val cachedFactoryLock = Any()
+        var cachedFactory: DataSource.Factory? = null
+        return DataSource.Factory {
+            if (!isEnabled()) {
+                upstream.createDataSource()
+            } else {
+                val factory = synchronized(cachedFactoryLock) {
+                    cachedFactory ?: wrap(
+                        context = context,
+                        upstream = upstream,
+                        url = url,
+                        enabled = true,
+                        sizeMode = sizeMode,
+                        sizeMb = sizeMb,
+                    ).also { cachedFactory = it }
+                }
+                factory.createDataSource()
+            }
+        }
+    }
+
+    fun startFullVideoPrefetch(
+        context: Context,
+        upstream: DataSource.Factory,
+        url: String,
+        sizeMode: VodCacheSizeMode,
+        sizeMb: Int,
+    ) {
+        if (!shouldCache(url)) return
+        stopFullVideoPrefetch()
+        pendingEviction?.cancel()
+        pendingEviction = null
+        evictor?.resetTrimAnchor()
+        val appContext = context.applicationContext
+        val maxBytes = VodCacheSizing.resolveMaxBytes(
+            mode = VodCacheSizeMode.AUTO,
+            manualSizeMb = sizeMb,
+            reclaimableBytes = appContext.cacheDir.usableSpace.coerceAtLeast(0L) + currentSpaceBytes(),
+        )
+        if (maxBytes <= 0L || disabledForSession) {
+            Log.i(TAG, "prefetch skipped maxBytes=$maxBytes disabled=$disabledForSession")
+            return
+        }
+        val cache = obtain(appContext, maxBytes) ?: return
+        val cancelFlag = AtomicBoolean(false)
+        prefetchCancel = cancelFlag
+        prefetchUrl = url
+        Log.i(TAG, "full-video prefetch start capMb=${maxBytes / (1024L * 1024L)} mode=$sizeMode")
+        prefetchJob = maintenanceScope.launch {
+            val sinkFactory = DataSink.Factory {
+                VodCacheWriteSink(
+                    CacheDataSink.Factory()
+                        .setCache(cache)
+                        .setFragmentSize(FRAGMENT_BYTES)
+                        .createDataSink(),
+                    writeCounters,
+                )
+            }
+            val cacheDataSource = CacheDataSource.Factory()
+                .setCache(cache)
+                .setCacheWriteDataSinkFactory(sinkFactory)
+                .setUpstreamDataSourceFactory(upstream)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                .createDataSource()
+            val dataSpec = DataSpec.Builder()
+                .setUri(Uri.parse(url))
+                .build()
+            val writer = CacheWriter(cacheDataSource, dataSpec, null, null)
+            activeWriter = writer
+            try {
+                if (!cancelFlag.get()) {
+                    writer.cache()
+                    Log.i(TAG, "full-video prefetch completed")
+                }
+            } catch (_: Throwable) {
+                if (!cancelFlag.get()) {
+                    Log.w(TAG, "full-video prefetch stopped")
+                }
+            } finally {
+                if (activeWriter === writer) {
+                    activeWriter = null
+                }
+            }
+        }
+    }
+
+    fun stopFullVideoPrefetch() {
+        prefetchCancel?.set(true)
+        prefetchCancel = null
+        activeWriter?.cancel()
+        activeWriter = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        prefetchUrl = null
+    }
 
     fun wrap(
         context: Context,
@@ -77,6 +192,7 @@ internal object VodCache {
     }
 
     fun evictCachedSession() {
+        stopFullVideoPrefetch()
         pendingEviction?.cancel()
         pendingEviction = maintenanceScope.launch {
             delay(EVICTION_DELAY_MS)

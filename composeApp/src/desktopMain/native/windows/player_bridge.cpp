@@ -1248,6 +1248,10 @@ public:
         return stringProperty(name, "");
     }
 
+    void setMpvStringProperty(const char *name, const std::string &value) {
+        setStringProperty(name, value);
+    }
+
     std::string audioTracksJson() {
         return tracksJsonForType("audio");
     }
@@ -3108,6 +3112,12 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_stringProperty(JNIEnv *env, jobject, jlong handle, jstring name) {
     auto player = playerFromHandle(handle);
     return newJavaStringUtf8(env, player ? player->mpvStringProperty(jstringToUtf8(env, name).c_str()) : "");
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_nuvio_app_features_player_desktop_NativePlayerBridge_setStringProperty(JNIEnv *env, jobject, jlong handle, jstring name, jstring value) {
+    auto player = playerFromHandle(handle);
+    if (player) player->setMpvStringProperty(jstringToUtf8(env, name).c_str(), jstringToUtf8(env, value));
 }
 
 extern "C" JNIEXPORT jstring JNICALL

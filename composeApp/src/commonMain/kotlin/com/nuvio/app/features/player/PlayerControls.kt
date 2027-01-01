@@ -29,6 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Forward10
@@ -135,6 +137,8 @@ internal fun PlayerControlsShell(
     onChaptersClick: (() -> Unit)? = null,
     onOpenInExternalPlayer: (() -> Unit)? = null,
     onSubmitIntroClick: (() -> Unit)? = null,
+    fullVideoBufferEnabled: Boolean = false,
+    onFullVideoBufferToggle: (() -> Unit)? = null,
     onSwitchEngineClick: (() -> Unit)? = null,
     onStreamInfoClick: () -> Unit = {},
     parentalWarnings: List<ParentalWarning> = emptyList(),
@@ -242,6 +246,8 @@ internal fun PlayerControlsShell(
                     onOpenInExternalPlayer = onOpenInExternalPlayer,
                     onPartyClick = onPartyClick,
                     partyActive = partyActive,
+                    fullVideoBufferEnabled = fullVideoBufferEnabled,
+                    onFullVideoBufferToggle = onFullVideoBufferToggle,
                     onBack = onBack,
                     modifier = Modifier
                         .align(Alignment.TopStart)
@@ -262,6 +268,8 @@ internal fun PlayerControlsShell(
                         showNetworkSpeed = !showParentalGuide,
                         onPartyClick = onPartyClick,
                         partyActive = partyActive,
+                        fullVideoBufferEnabled = fullVideoBufferEnabled,
+                        onFullVideoBufferToggle = onFullVideoBufferToggle,
                         onSwitchEngineClick = onSwitchEngineClick,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
@@ -407,6 +415,8 @@ private fun PlayerHeader(
     onOpenInExternalPlayer: (() -> Unit)?,
     onPartyClick: (() -> Unit)?,
     partyActive: Boolean,
+    fullVideoBufferEnabled: Boolean = false,
+    onFullVideoBufferToggle: (() -> Unit)? = null,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -499,6 +509,16 @@ private fun PlayerHeader(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlayerNetworkSpeedBadge()
+                    if (onFullVideoBufferToggle != null) {
+                        PlayerHeaderIconButton(
+                            icon = if (fullVideoBufferEnabled) Icons.Rounded.CloudDone else Icons.Rounded.CloudDownload,
+                            contentDescription = if (fullVideoBufferEnabled) "Full video buffer on" else "Load full video",
+                            buttonSize = metrics.headerIconSize + 16.dp,
+                            iconSize = metrics.headerIconSize,
+                            onClick = onFullVideoBufferToggle,
+                            tint = if (fullVideoBufferEnabled) MaterialTheme.colorScheme.primary else Color.White,
+                        )
+                    }
                     if (onSubmitIntroClick != null) {
                         PlayerHeaderIconButton(
                             icon = Icons.Rounded.Flag,

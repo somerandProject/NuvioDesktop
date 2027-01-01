@@ -58,6 +58,10 @@ interface PlayerEngineController {
     val supportsNightMode: Boolean get() = false
     /** Lifts dialogue and quiet sounds by the [mode]'s level; [NightMode.OFF] leaves the audio as mixed. */
     fun setNightMode(mode: NightMode) {}
+    /** Whether [setFullVideoBufferEnabled] can cache the current stream for offline playback. */
+    val supportsFullVideoBuffer: Boolean get() = false
+    /** Enables or disables buffering the full video to cache/disk so playback survives disconnects. */
+    fun setFullVideoBufferEnabled(enabled: Boolean) {}
     fun configureIosVideoOutput(settings: PlayerSettingsUiState) {}
     fun updateNowPlayingMetadata(info: PlayerNowPlayingInfo) {}
     fun clearNowPlayingInfo() {}
@@ -98,6 +102,7 @@ enum class PlayerControlsAction {
     SubmitIntro,
     LockToggle,
     VideoSettings,
+    ToggleFullVideoBuffer,
     DoubleTapSeekBack,
     DoubleTapSeekForward,
 }
@@ -160,6 +165,7 @@ data class PlayerControlsState(
     val unlockLabel: String = "Unlock player controls",
     val submitIntroLabel: String = "Submit Intro",
     val videoSettingsLabel: String = "Video settings",
+    val fullVideoBufferLabel: String = "Load full video",
     val tapToUnlockLabel: String = "Tap to unlock",
     val pipLabel: String = "",
     val pipPlaceholderTitle: String = "",
@@ -286,6 +292,8 @@ data class PlayerControlsState(
     val nextEpisodeExitLabel: String = "",
     val showSubmitIntro: Boolean = false,
     val showVideoSettings: Boolean = false,
+    val showFullVideoBuffer: Boolean = false,
+    val fullVideoBufferEnabled: Boolean = false,
     val showSources: Boolean = false,
     val showEpisodes: Boolean = false,
     val showExternalPlayer: Boolean = false,

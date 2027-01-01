@@ -41,6 +41,7 @@ const subtitlesLabel = document.getElementById("subtitlesLabel");
 const audioLabel = document.getElementById("audioLabel");
 const sourcesLabel = document.getElementById("sourcesLabel");
 const episodesLabel = document.getElementById("episodesLabel");
+const fullBufferButton = document.getElementById("fullBufferButton");
 const submitIntroButton = document.getElementById("submitIntroButton");
 const videoSettingsButton = document.getElementById("videoSettingsButton");
 const backButton = document.getElementById("backButton");
@@ -2873,6 +2874,17 @@ const renderChrome = () => {
   setVisible(externalPlayerButton, Boolean(state.showExternalPlayer));
   setAttr(externalPlayerButton, "aria-label", state.externalPlayerLabel);
   setAttr(externalPlayerButton, "title", state.externalPlayerLabel);
+  setVisible(fullBufferButton, Boolean(state.showFullVideoBuffer));
+  if (fullBufferButton) {
+    const fullBufferOn = Boolean(state.fullVideoBufferEnabled);
+    fullBufferButton.classList.toggle("is-active", fullBufferOn);
+    fullBufferButton.setAttribute("aria-pressed", String(fullBufferOn));
+    const useEl = fullBufferButton.querySelector("use");
+    if (useEl) useEl.setAttribute("href", fullBufferOn ? "#icon-cloud-done" : "#icon-cloud-download");
+    const fullBufferLabel = state.fullVideoBufferLabel || "Load full video";
+    setAttr(fullBufferButton, "aria-label", fullBufferLabel);
+    setAttr(fullBufferButton, "title", fullBufferLabel);
+  }
   setVisible(submitIntroButton, Boolean(state.showSubmitIntro));
   setVisible(videoSettingsButton, Boolean(state.showVideoSettings));
   setVisible(sourcesButton, Boolean(state.showSources));

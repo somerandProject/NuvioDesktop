@@ -384,20 +384,34 @@ private fun ExoPlayerSurface(
                 } else factory
             }
     }
-    val dataSourceFactory = remember(
+    val fullVideoBufferRef = remember(sourceUrl) { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val loopbackSource = remember(sourceUrl) { isLoopbackPlaybackSource(sourceUrl) }
+    val sourceMimeType = remember(sourceUrl, sanitizedSourceResponseHeaders, normalizedStreamType) {
+        playbackMediaItemFromUrl(
+            url = sourceUrl,
+            responseHeaders = sanitizedSourceResponseHeaders,
+            streamType = normalizedStreamType,
+        ).localConfiguration?.mimeType
+    }
+    val adaptiveSource = remember(sourceMimeType) {
+        sourceMimeType == MimeTypes.APPLICATION_M3U8 ||
+            sourceMimeType == MimeTypes.APPLICATION_MPD ||
+            sourceMimeType == MimeTypes.APPLICATION_SS
+    }
+    val canFullVideoBuffer = !useYoutubeChunkedPlayback &&
+        !adaptiveSource &&
+        !loopbackSource &&
+        (sourceUrl.startsWith("http://", ignoreCase = true) || sourceUrl.startsWith("https://", ignoreCase = true))
+    val mediaUpstream = remember(
         context,
         sourceUrl,
         sanitizedSourceHeaders,
         sanitizedSourceResponseHeaders,
         useYoutubeChunkedPlayback,
+        loopbackSource,
         externalSubtitles,
-        normalizedStreamType,
-        playerSettings.vodCacheEnabled,
-        playerSettings.vodCacheSizeMode,
-        playerSettings.vodCacheSizeMb,
     ) {
-        val loopbackSource = isLoopbackPlaybackSource(sourceUrl)
-        val upstream = PlatformPlaybackDataSourceFactory.create(
+        PlatformPlaybackDataSourceFactory.create(
             context = context,
             defaultRequestHeaders = sanitizedSourceHeaders,
             defaultResponseHeaders = sanitizedSourceResponseHeaders,
@@ -405,33 +419,49 @@ private fun ExoPlayerSurface(
             useLongReadTimeout = loopbackSource,
             externalSubtitles = externalSubtitles,
         )
-        val mimeType = playbackMediaItemFromUrl(
-            url = sourceUrl,
-            responseHeaders = sanitizedSourceResponseHeaders,
-            streamType = normalizedStreamType,
-        ).localConfiguration?.mimeType
-        val adaptive = mimeType == MimeTypes.APPLICATION_M3U8 ||
-            mimeType == MimeTypes.APPLICATION_MPD ||
-            mimeType == MimeTypes.APPLICATION_SS
+    }
+    val dataSourceFactory = remember(
+        context,
+        sourceUrl,
+        mediaUpstream,
+        sourceMimeType,
+        adaptiveSource,
+        loopbackSource,
+        canFullVideoBuffer,
+        useYoutubeChunkedPlayback,
+        externalSubtitles,
+        playerSettings.vodCacheEnabled,
+        playerSettings.vodCacheSizeMode,
+        playerSettings.vodCacheSizeMb,
+    ) {
         // A torrent response that closes early would be stored as the whole file.
         // The next open past that length then fails before the stream can resume.
-        if (loopbackSource && playerSettings.vodCacheEnabled && !useYoutubeChunkedPlayback && !adaptive) {
+        if (loopbackSource && playerSettings.vodCacheEnabled && !useYoutubeChunkedPlayback && !adaptiveSource) {
             Log.i(TAG, "Skipping VOD cache for loopback playback")
         }
-        val media = if (
+        val media = if (canFullVideoBuffer) {
+            VodCache.wrapSwitchable(
+                context = context,
+                upstream = mediaUpstream,
+                url = sourceUrl,
+                isEnabled = { playerSettings.vodCacheEnabled || fullVideoBufferRef.get() },
+                sizeMode = playerSettings.vodCacheSizeMode,
+                sizeMb = playerSettings.vodCacheSizeMb,
+            )
+        } else if (
             !useVodCacheForSource(
                 vodCacheEnabled = playerSettings.vodCacheEnabled,
                 youtubeChunked = useYoutubeChunkedPlayback,
-                adaptive = adaptive,
+                adaptive = adaptiveSource,
                 loopback = loopbackSource,
             )
         ) {
-            // upstream ends in a DefaultDataSource, which opens the data: init segment this may add.
-            if (mimeType == MimeTypes.APPLICATION_M3U8) HlsParameterSetInitDataSource.Factory(upstream) else upstream
+            // mediaUpstream ends in a DefaultDataSource, which opens the data: init segment this may add.
+            if (sourceMimeType == MimeTypes.APPLICATION_M3U8) HlsParameterSetInitDataSource.Factory(mediaUpstream) else mediaUpstream
         } else {
             VodCache.wrap(
                 context = context,
-                upstream = upstream,
+                upstream = mediaUpstream,
                 url = sourceUrl,
                 enabled = true,
                 sizeMode = playerSettings.vodCacheSizeMode,
@@ -1068,6 +1098,7 @@ private fun ExoPlayerSurface(
             lifecycleOwner.lifecycle.removeObserver(observer)
             playerViewRef?.releaseLibassOverlay()
             exoPlayer.releaseWithAssSupportCompat()
+            VodCache.stopFullVideoPrefetch()
             if (VodCache.playheadBytesProvider != null) {
                 VodCache.playheadBytesProvider = null
             }
@@ -1109,6 +1140,35 @@ private fun ExoPlayerSurface(
         onControllerReady(
             autoSyncCoordinator.wrap(object : PlayerEngineController { // AutoSync hook
                 override val playbackEngine = AndroidPlaybackEngine.ExoPlayer
+
+                override val supportsFullVideoBuffer: Boolean
+                    get() = canFullVideoBuffer
+
+                override fun setFullVideoBufferEnabled(enabled: Boolean) {
+                    if (!canFullVideoBuffer) return
+                    val wasEnabled = fullVideoBufferRef.getAndSet(enabled)
+                    if (enabled) {
+                        VodCache.startFullVideoPrefetch(
+                            context = context,
+                            upstream = mediaUpstream,
+                            url = sourceUrl,
+                            sizeMode = playerSettings.vodCacheSizeMode,
+                            sizeMb = playerSettings.vodCacheSizeMb,
+                        )
+                        if (!playerSettings.vodCacheEnabled && !wasEnabled) {
+                            val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
+                            val play = exoPlayer.playWhenReady
+                            val currentItem = exoPlayer.currentMediaItem
+                            if (currentItem != null) {
+                                exoPlayer.setPlaybackMediaItem(currentItem, pos)
+                                exoPlayer.prepare()
+                                exoPlayer.playWhenReady = play
+                            }
+                        }
+                    } else {
+                        VodCache.stopFullVideoPrefetch()
+                    }
+                }
 
                 private val audioTrackCache = AudioTrackCache()
                 private val subtitleTrackCache = SubtitleTrackCache()
@@ -2435,6 +2495,24 @@ private class NuvioLibmpvView(
         }
     }
 
+    fun setFullVideoBufferEnabled(enabled: Boolean) {
+        executeMpv {
+            if (enabled) {
+                val usable = context.cacheDir.usableSpace.coerceAtLeast(0L)
+                val capBytes = (usable - 1024L * 1024L * 1024L)
+                    .coerceIn(512L * 1024L * 1024L, 4L * 1024L * 1024L * 1024L)
+                mpv.setPropertyString("cache", "yes")
+                mpv.setPropertyString("cache-on-disk", "yes")
+                mpv.setPropertyString("demuxer-max-bytes", "$capBytes")
+                mpv.setPropertyString("demuxer-readahead-secs", "36000")
+            } else {
+                mpv.setPropertyString("demuxer-readahead-secs", "20")
+                mpv.setPropertyString("demuxer-max-bytes", "${libmpvCacheBytes()}")
+                mpv.setPropertyString("cache-on-disk", "no")
+            }
+        }
+    }
+
     fun controller(
         context: Context,
         nowPlayingController: AndroidPlayerNowPlayingController?,
@@ -2442,6 +2520,12 @@ private class NuvioLibmpvView(
     ): PlayerEngineController =
         object : PlayerEngineController {
             override val playbackEngine = AndroidPlaybackEngine.Libmpv
+
+            override val supportsFullVideoBuffer: Boolean
+                get() = true
+
+            override fun setFullVideoBufferEnabled(enabled: Boolean) =
+                this@NuvioLibmpvView.setFullVideoBufferEnabled(enabled)
 
             override fun play() = setPaused(false)
 
