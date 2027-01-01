@@ -17,11 +17,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-private const val BADGE_RESOLUTION_CONCURRENCY = 2
+private const val BADGE_RESOLUTION_CONCURRENCY = 1
+private const val BADGE_RESOLUTION_PACING_MS = 150L
 private const val AMBIGUOUS_MARKER = "__ambiguous__"
 
 private val log = Logger.withTag("WatchedBadgeBulk")
@@ -61,12 +63,19 @@ suspend fun resolveWatchedBadgesBulk(
         touchedSeriesIds.map { contentId ->
             async {
                 semaphore.withPermit {
-                    val meta = try {
-                        MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        null
+                    val cachedMeta = MetaDetailsRepository.peek(type = "series", id = contentId)
+                    val meta = if (cachedMeta != null) {
+                        cachedMeta
+                    } else {
+                        try {
+                            MetaDetailsRepository.fetch(type = "series", id = contentId, cacheResult = false)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            null
+                        } finally {
+                            delay(BADGE_RESOLUTION_PACING_MS)
+                        }
                     }
                     if (meta == null || !meta.type.isEpisodicType() || meta.videos.isEmpty()) return@withPermit null
                     val isFullyWatched = WatchedRepository.calculateFullyWatchedSeriesState(

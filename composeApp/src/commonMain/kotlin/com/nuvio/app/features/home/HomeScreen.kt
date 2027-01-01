@@ -1017,6 +1017,7 @@ fun HomeScreen(
         if (!active) return@ScreenActivityEffect
         val inputs = Triple(watchedUiState, watchProgressUiState.entries, CurrentDateProvider.todayIsoDate())
         if (resolvedBadgeInputs.value == inputs) return@ScreenActivityEffect
+        delay(4_000L)
         if (
             resolveWatchedBadgesBulk(
                 watchedItems = watchedUiState.items,
