@@ -137,6 +137,8 @@ internal fun PlayerControlActions(
     onNextEpisodeClick: (() -> Unit)?,
     onSpeedClick: () -> Unit,
     onResizeModeClick: () -> Unit,
+    onSpeedLongClick: (() -> Unit)? = null,
+    onResizeModeLongClick: (() -> Unit)? = null,
     onVideoSettingsClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
@@ -155,6 +157,8 @@ internal fun PlayerControlActions(
         onNextEpisodeClick = onNextEpisodeClick,
         onSpeedClick = onSpeedClick,
         onResizeModeClick = onResizeModeClick,
+        onSpeedLongClick = onSpeedLongClick,
+        onResizeModeLongClick = onResizeModeLongClick,
         onVideoSettingsClick = onVideoSettingsClick,
         onOpenInExternalPlayer = onOpenInExternalPlayer,
         onStreamInfoClick = onStreamInfoClick,
@@ -295,6 +299,8 @@ internal fun playerControlActions(
     onStreamInfoClick: () -> Unit,
     onSubmitIntroClick: (() -> Unit)?,
     onSubtitleLongClick: (() -> Unit)? = null,
+    onSpeedLongClick: (() -> Unit)? = null,
+    onResizeModeLongClick: (() -> Unit)? = null,
 ): List<PlayerControlAction> =
     listOfNotNull(
         onNextEpisodeClick?.let {
@@ -333,10 +339,12 @@ internal fun playerControlActions(
         PlayerControlAction(
             "${stringResource(Res.string.compose_player_speed)} ${formatPlaybackSpeedLabel(playbackSnapshot.playbackSpeed)}",
             onSpeedClick, icon = Icons.Rounded.Speed,
+            onLongClick = onSpeedLongClick,
         ),
         PlayerControlAction(
             stringResource(resizeMode.labelRes), onResizeModeClick,
             painter = appIconPainter(AppIconResource.PlayerAspectRatio),
+            onLongClick = onResizeModeLongClick,
         ),
         onOpenInExternalPlayer?.let {
             PlayerControlAction(

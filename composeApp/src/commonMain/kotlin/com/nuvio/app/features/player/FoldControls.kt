@@ -130,6 +130,8 @@ internal fun FoldControls(
     chapters: List<PlayerChapter>,
     onSpeedClick: () -> Unit,
     onResizeModeClick: () -> Unit,
+    onSpeedLongClick: (() -> Unit)? = null,
+    onResizeModeLongClick: (() -> Unit)? = null,
     onVideoSettingsClick: (() -> Unit)?,
     onOpenInExternalPlayer: (() -> Unit)?,
     onStreamInfoClick: () -> Unit,
@@ -163,6 +165,8 @@ internal fun FoldControls(
         onStreamInfoClick = onStreamInfoClick,
         onSubmitIntroClick = onSubmitIntroClick,
         onSubtitleLongClick = onSubtitleLongClick,
+        onSpeedLongClick = onSpeedLongClick,
+        onResizeModeLongClick = onResizeModeLongClick,
     ) + listOfNotNull(
         onSwitchEngineClick?.let {
             PlayerControlAction(

@@ -946,17 +946,23 @@ private fun PlayerScreenRuntime.RenderPlayerControls(
             onSeekBack = { seekBy(-10_000L) },
             onSeekForward = { seekBy(10_000L) },
             onResizeModeClick = {
-                if (isDesktop) {
-                    cycleResizeMode()
-                } else {
+                cycleResizeMode()
+            },
+            onResizeModeLongClick = if (isDesktop) null else {
+                {
                     activeQuickSheet = if (activeQuickSheet == PlayerQuickSheet.Resize) null else PlayerQuickSheet.Resize
                 }
             },
             onSpeedClick = {
-                if (isDesktop) {
+                if (!partyBlocksControl()) {
                     cyclePlaybackSpeed()
-                } else if (!partyBlocksControl()) {
-                    activeQuickSheet = if (activeQuickSheet == PlayerQuickSheet.Speed) null else PlayerQuickSheet.Speed
+                }
+            },
+            onSpeedLongClick = if (isDesktop) null else {
+                {
+                    if (!partyBlocksControl()) {
+                        activeQuickSheet = if (activeQuickSheet == PlayerQuickSheet.Speed) null else PlayerQuickSheet.Speed
+                    }
                 }
             },
             onSubtitleClick = {
