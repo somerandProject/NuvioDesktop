@@ -803,6 +803,9 @@ fun HomeScreen(
             }
 
             val todayIsoDate = CurrentDateProvider.todayIsoDate()
+            if (cachedNextUpItems.isNotEmpty()) {
+                delay(1_500L)
+            }
             val semaphore = Semaphore(NEXT_UP_RESOLUTION_CONCURRENCY)
             val freshResults = mutableMapOf<String, Pair<Long, ContinueWatchingItem>>()
             val processedFreshContentIds = mutableSetOf<String>()
@@ -836,7 +839,9 @@ fun HomeScreen(
                                             run.seasonNumber == completedEntry.seasonNumber &&
                                             run.episodeNumber == completedEntry.episodeNumber
                                     },
-                                )
+                                ).also {
+                                    delay(40L)
+                                }
                             }
                         } catch (error: Throwable) {
                             if (error is CancellationException) throw error
@@ -1495,7 +1500,7 @@ private const val HOME_CONTINUE_WATCHING_SECTION_KEY = "home_continue_watching"
 private const val HOME_UPCOMING_SECTION_KEY = "home_upcoming"
 internal const val HomeContinueWatchingMaxRecentProgressItems = 300
 internal const val HomeNextUpInitialResolutionLimit = 32
-private const val NEXT_UP_RESOLUTION_CONCURRENCY = 4
+private const val NEXT_UP_RESOLUTION_CONCURRENCY = 2
 private val NEXT_UP_PUBLISH_INTERVAL = 400.milliseconds
 private const val MAX_NEXT_UP_RESOLUTION_RETRIES = 3
 private const val NEXT_UP_RESOLUTION_RETRY_BASE_DELAY_MS = 1_500L

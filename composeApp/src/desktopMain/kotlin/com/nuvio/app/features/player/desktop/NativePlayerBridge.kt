@@ -158,6 +158,7 @@ internal object NativePlayerBridge {
     fun preloadAsync() {
         if (!preloadStarted.compareAndSet(false, true)) return
         Thread {
+            runCatching { Thread.sleep(5_000L) }
             val controlsPage = runCatching { controlsPageAssets }
                 .getOrNull()
                 ?: return@Thread
@@ -173,6 +174,7 @@ internal object NativePlayerBridge {
             }
         }.apply {
             name = "nuvio-native-player-preload"
+            priority = Thread.MIN_PRIORITY
             isDaemon = true
             start()
         }
