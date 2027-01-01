@@ -1325,9 +1325,11 @@ internal class NativePlayerController(
         if (enabled) {
             NativePlayerBridge.setStringProperty(current, "cache", "yes")
             NativePlayerBridge.setStringProperty(current, "demuxer-max-bytes", "4GiB")
+            NativePlayerBridge.setStringProperty(current, "cache-secs", "36000")
             NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "36000")
         } else {
-            NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "20")
+            NativePlayerBridge.setStringProperty(current, "cache-secs", "30")
+            NativePlayerBridge.setStringProperty(current, "demuxer-readahead-secs", "1")
             NativePlayerBridge.setStringProperty(current, "demuxer-max-bytes", "150MiB")
         }
     }

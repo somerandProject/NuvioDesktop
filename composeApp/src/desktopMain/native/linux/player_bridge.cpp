@@ -2046,6 +2046,7 @@ JNIEXPORT jlong JNICALL NP(create)(
             }
         }
         mpv_set_option_string(m, "cache-on-disk", "yes");
+        mpv_set_option_string(m, "cache-secs", "30");
         mpv_set_option_string(m, "demuxer-max-bytes", "150MiB");
         mpv_set_option_string(m, "demuxer-max-back-bytes", "50MiB");
         // Force an X11 GPU context so mpv embeds into the host window's X11

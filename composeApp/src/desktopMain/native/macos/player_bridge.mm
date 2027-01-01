@@ -1800,6 +1800,7 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
         setMpvOptionString(_mpv, "demuxer-cache-dir", cacheDir.UTF8String);
     }
     setMpvOptionString(_mpv, "cache-on-disk", "yes");
+    setMpvOptionString(_mpv, "cache-secs", "30");
     setMpvOptionString(
         _mpv,
         "stream-lavf-o",
