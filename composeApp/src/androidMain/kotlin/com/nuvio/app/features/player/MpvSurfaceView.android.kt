@@ -55,9 +55,12 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
         }
     }
 
-    private fun attach(surface: Surface) = executeMpv {
+    private fun attach(surface: Surface, width: Int = 0, height: Int = 0) = executeMpv {
         mpv.attachSurface(surface)
         surfaceAttached = true
+        if (width > 0 && height > 0) {
+            mpv.setPropertyString("android-surface-size", "${width}x$height")
+        }
         mpv.setOptionString("force-window", "yes")
         mpv.setPropertyString("vo", vo)
         surfaceReady.complete(Unit)
@@ -115,7 +118,7 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
                 SurfaceControl.Transaction().use {
                     it.setLayer(layer, 1).setVisibility(layer, true).apply()
                 }
-                attach(output)
+                attach(output, frame.width(), frame.height())
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -141,8 +144,7 @@ internal abstract class MpvSurfaceView(context: Context, private val vo: String)
 
             override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                 output = Surface(texture)
-                attach(output)
-                resize(width, height)
+                attach(output, width, height)
             }
 
             override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {

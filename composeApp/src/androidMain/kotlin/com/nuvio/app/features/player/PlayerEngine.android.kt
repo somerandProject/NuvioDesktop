@@ -2152,9 +2152,10 @@ private class NuvioLibmpvView(
 
     override fun initOptions() {
         mpv.command("apply-profile", "fast")
-        // Prefer zero-copy MediaCodec surface decoding, falling back to mediacodec-copy
-        // only when needed so high-bitrate streams stay off the CPU.
-        mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "mediacodec,mediacodec-copy" else "no")
+        // Use mediacodec-copy (hardware MediaCodec decoding with safe GPU upload) rather than
+        // zero-copy mediacodec, which can freeze video while audio plays on SurfaceControl/Snapdragon
+        // especially after switching live from ExoPlayer.
+        mpv.setOptionString("hwdec", if (hardwareDecodingEnabled) "mediacodec-copy" else "no")
         mpv.setOptionString("hwdec-codecs", "all")
         if (yuv420pEnabled) {
             mpv.setOptionString("vf", "format=yuv420p")
