@@ -1794,6 +1794,11 @@ static void setMpvOptionString(mpv_handle *mpv, const char *name, const char *va
     setMpvOptionString(_mpv, "hdr-compute-peak", "no");
     setMpvOptionString(_mpv, "dither-depth", "auto");
     setMpvOptionString(_mpv, "demuxer-max-bytes", "150MiB");
+    {
+        NSString *cacheDir = [NSTemporaryDirectory() stringByAppendingPathComponent:@"nuvio-mpv-cache"];
+        [[NSFileManager defaultManager] createDirectoryAtPath:cacheDir withIntermediateDirectories:YES attributes:nil error:nil];
+        setMpvOptionString(_mpv, "demuxer-cache-dir", cacheDir.UTF8String);
+    }
     setMpvOptionString(_mpv, "cache-on-disk", "yes");
     setMpvOptionString(
         _mpv,

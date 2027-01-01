@@ -1895,6 +1895,16 @@ private:
             setMpvOptionStringLocked("demuxer-max-bytes", "150MiB");
             setMpvOptionStringLocked("demuxer-max-back-bytes", "50MiB");
             setMpvOptionStringLocked("demuxer-seekable-cache", "yes");
+            {
+                wchar_t tempPathBuf[MAX_PATH] = {};
+                DWORD tempLen = GetTempPathW(MAX_PATH, tempPathBuf);
+                if (tempLen > 0 && tempLen < MAX_PATH) {
+                    std::wstring cacheDir(tempPathBuf, tempLen);
+                    cacheDir += L"nuvio-mpv-cache";
+                    CreateDirectoryW(cacheDir.c_str(), nullptr);
+                    setMpvOptionStringLocked("demuxer-cache-dir", toUtf8(cacheDir));
+                }
+            }
             setMpvOptionStringLocked("cache-on-disk", "yes");
             setMpvOptionStringLocked(
                 "stream-lavf-o",

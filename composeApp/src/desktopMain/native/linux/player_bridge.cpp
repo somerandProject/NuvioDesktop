@@ -2037,6 +2037,14 @@ JNIEXPORT jlong JNICALL NP(create)(
         // a black gap. (This also makes mpv_initialize itself surface GPU-context
         // failures, which the attempt loop below relies on.)
         mpv_set_option_string(m, "force-window", "immediate");
+        {
+            gchar *mpvCacheDir = g_build_filename(g_get_user_cache_dir(), "nuvio", "mpv-cache", nullptr);
+            if (mpvCacheDir) {
+                g_mkdir_with_parents(mpvCacheDir, 0700);
+                mpv_set_option_string(m, "demuxer-cache-dir", mpvCacheDir);
+                g_free(mpvCacheDir);
+            }
+        }
         mpv_set_option_string(m, "cache-on-disk", "yes");
         mpv_set_option_string(m, "demuxer-max-bytes", "150MiB");
         mpv_set_option_string(m, "demuxer-max-back-bytes", "50MiB");
