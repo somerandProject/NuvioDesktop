@@ -35,7 +35,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
+import com.nuvio.app.features.watched.HistoryScreen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -163,6 +165,7 @@ internal data class AppTabState(
 internal data class AppTabRequests(
     val homeScrollToTopRequests: Flow<Unit>,
     val searchScrollToTopRequests: Flow<Unit>,
+    val historyScrollToTopRequests: Flow<Unit>,
     val libraryScrollToTopRequests: Flow<Unit>,
     val settingsRootActionRequests: Flow<Unit>,
 )
@@ -275,6 +278,16 @@ internal fun AppTabHost(
                     onPosterLongClick = actions.onPosterLongClick,
                     searchFocusRequestCount = state.searchFocusRequestCount,
                     scrollToTopRequests = requests.searchScrollToTopRequests,
+                )
+            }
+
+            AppScreenTab.History -> {
+                HistoryScreen(
+                    modifier = contentModifier,
+                    topChromePadding = state.topChromePadding,
+                    scrollToTopRequests = requests.historyScrollToTopRequests,
+                    onPosterClick = actions.onPosterClick,
+                    onPosterLongClick = actions.onPosterLongClick,
                 )
             }
 
@@ -574,6 +587,29 @@ internal fun TabletFloatingTopBar(
                         },
                     )
                     TabletTopPillItem(
+                        label = "History",
+                        selected = selectedTab == AppScreenTab.History,
+                        focusId = "top_nav_history",
+                        onClick = { onTabSelected(AppScreenTab.History) },
+                        labelFraction = labelFraction,
+                        pillHeight = pillHeight,
+                        expandedHorizontalPadding = expandedHorizontalPadding,
+                        collapsedHorizontalPadding = iconCollapsedPadding,
+                        textStyle = labelTextStyle,
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "History",
+                                modifier = Modifier.size(navIconSize),
+                                tint = if (selectedTab == AppScreenTab.History) {
+                                    tokens.colors.textPrimary
+                                } else {
+                                    Color.White.copy(alpha = 0.70f)
+                                },
+                            )
+                        },
+                    )
+                    TabletTopPillItem(
                         label = stringResource(Res.string.compose_nav_library),
                         selected = selectedTab == AppScreenTab.Library,
                         focusId = "top_nav_library",
@@ -847,6 +883,20 @@ internal fun DesktopHoverSidebar(
                     Icon(
                         painter = painterResource(Res.drawable.sidebar_search),
                         contentDescription = stringResource(Res.string.compose_nav_search),
+                        modifier = Modifier.size(DesktopSidebarIconSize),
+                        tint = color,
+                    )
+                }
+                DesktopSidebarItem(
+                    id = "sidebar_history",
+                    label = "History",
+                    selected = selectedTab == AppScreenTab.History,
+                    expanded = sidebarExpanded,
+                    onClick = { selectTab(AppScreenTab.History) },
+                ) { color ->
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = "History",
                         modifier = Modifier.size(DesktopSidebarIconSize),
                         tint = color,
                     )

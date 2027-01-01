@@ -109,6 +109,12 @@ fun ControllerNavigationHost(
                     backLabel = "Home",
                     rightStickLabel = "Scroll",
                 )
+                selectedTab == AppScreenTab.History -> ControllerScreenContext(
+                    screenType = ControllerScreenType.Library,
+                    selectLabel = "Open",
+                    backLabel = "Home",
+                    rightStickLabel = "Scroll",
+                )
                 selectedTab == AppScreenTab.Library -> ControllerScreenContext(
                     screenType = ControllerScreenType.Library,
                     selectLabel = "Open",

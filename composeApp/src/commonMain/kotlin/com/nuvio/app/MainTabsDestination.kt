@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -145,6 +146,12 @@ internal fun MainTabsDestination(
                     label = stringResource(Res.string.compose_nav_search),
                 ),
                 FloatingNavigationItem(
+                    selected = selectedTab == AppScreenTab.History,
+                    onClick = { onTabSelected(AppScreenTab.History) },
+                    icon = Icons.Rounded.History,
+                    label = "History",
+                ),
+                FloatingNavigationItem(
                     selected = selectedTab == AppScreenTab.Library,
                     onClick = { onTabSelected(AppScreenTab.Library) },
                     drawable = Res.drawable.sidebar_library,
@@ -192,6 +199,12 @@ internal fun MainTabsDestination(
                             onClick = { onTabSelected(AppScreenTab.Search) },
                             icon = Res.drawable.sidebar_search,
                             contentDescription = stringResource(Res.string.compose_nav_search),
+                        )
+                        NavItem(
+                            selected = selectedTab == AppScreenTab.History,
+                            onClick = { onTabSelected(AppScreenTab.History) },
+                            icon = Icons.Rounded.History,
+                            contentDescription = "History",
                         )
                         NavItem(
                             selected = selectedTab == AppScreenTab.Library,
