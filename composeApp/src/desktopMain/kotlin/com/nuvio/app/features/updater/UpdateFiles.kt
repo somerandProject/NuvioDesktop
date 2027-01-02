@@ -15,14 +15,15 @@ internal fun updateDirectory(root: Path): Path {
     return directory
 }
 
-internal fun clearOldUpdates(directory: Path, extensions: List<String>, pending: Path) {
-    Files.newDirectoryStream(directory, "Nuvio-*").use { files ->
+internal fun clearOldUpdates(directory: Path, extensions: List<String>, pending: Path? = null) {
+    Files.newDirectoryStream(directory, "Nuvio*").use { files ->
         for (file in files) {
             if (file == pending || !Files.isRegularFile(file, NOFOLLOW_LINKS)) continue
             val name = file.fileName.toString()
+            if (!name.startsWith("Nuvio-") && !name.startsWith("NuvioDev-")) continue
             val installer = name.removeSuffix(".part")
             if (extensions.any { installer.endsWith(it, ignoreCase = true) } ||
-                (name.startsWith("Nuvio-update-") && name.endsWith(".part"))
+                ((name.startsWith("Nuvio-update-") || name.startsWith("NuvioDev-update-")) && name.endsWith(".part"))
             ) {
                 runCatching { Files.deleteIfExists(file) }
             }

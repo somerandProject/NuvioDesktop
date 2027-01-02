@@ -50,6 +50,8 @@ actual object AppUpdaterPlatform {
         AndroidAppUpdaterPlatform.deleteDownloadedUpdate(path)
     }
 
+    actual suspend fun cleanupOldUpdates() = AndroidAppUpdaterPlatform.cleanupOldUpdates()
+
     actual suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,

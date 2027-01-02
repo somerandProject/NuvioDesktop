@@ -80,6 +80,7 @@ class AppUpdaterController internal constructor(
             return
         }
         autoCheckStarted = true
+        scope.launch { AppUpdaterPlatform.cleanupOldUpdates() }
         checkForUpdates(force = false, showNoUpdateFeedback = false)
     }
 

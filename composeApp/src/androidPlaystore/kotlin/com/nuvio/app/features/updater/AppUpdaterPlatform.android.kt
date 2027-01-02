@@ -47,6 +47,8 @@ actual object AppUpdaterPlatform {
 
     actual fun deleteDownloadedUpdate(path: String) = Unit
 
+    actual suspend fun cleanupOldUpdates() = Unit
+
     actual fun canInstallDownloadedUpdate(): Boolean = false
 
     actual fun openInstallPermissionSettings() = Unit

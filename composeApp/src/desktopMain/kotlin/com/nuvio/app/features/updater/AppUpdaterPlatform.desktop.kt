@@ -99,6 +99,14 @@ actual object AppUpdaterPlatform {
         }
     }
 
+    actual suspend fun cleanupOldUpdates(): Unit = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!Files.exists(DesktopStorage.rootDir.resolve("updates"), NOFOLLOW_LINKS)) return@runCatching
+            val directory = updateDirectory(DesktopStorage.rootDir)
+            clearOldUpdates(directory, assetSelector.fileExtensions, pending = null)
+        }
+    }
+
     actual suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,

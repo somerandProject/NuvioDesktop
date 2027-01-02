@@ -75,6 +75,21 @@ object AndroidAppUpdaterPlatform {
         File(path).delete()
     }
 
+    suspend fun cleanupOldUpdates(keep: File? = null): Unit = withContext(Dispatchers.IO) {
+        runCatching {
+            val context = appContext ?: return@runCatching
+            val updatesDir = File(context.cacheDir, "updates")
+            if (!updatesDir.isDirectory) return@runCatching
+            updatesDir.listFiles()?.forEach { file ->
+                if (file == keep || !file.isFile) return@forEach
+                val name = file.name.lowercase()
+                if (name.endsWith(".apk") || name.endsWith(".part")) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
     suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,
@@ -85,6 +100,7 @@ object AndroidAppUpdaterPlatform {
             val safeName = assetName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val destination = File(File(context.cacheDir, "updates"), safeName)
             destination.parentFile?.mkdirs()
+            cleanupOldUpdates(keep = destination)
             if (destination.exists()) {
                 destination.delete()
             }

@@ -49,6 +49,31 @@ class UpdateFilesTest {
         assertEquals("preserve", directoryLink.resolve("personal.txt").readText())
     }
 
+    @Test
+    fun `cleanup deletes NuvioDev installers on download and startup`() = inTempDirectory { root ->
+        val cache = updateDirectory(root)
+        val oldDev = cache.resolve("NuvioDev-1.0.89-windows-x64.msi")
+        val oldDevPartial = cache.resolve("NuvioDev-1.0.87-windows-x64.msi.part")
+        val pending = Files.createTempFile(cache, "Nuvio-update-", ".part")
+        val keep = listOf(cache.resolve("Other.msi"), cache.resolve("Nuvio-notes.part"))
+        (keep + listOf(oldDev, oldDevPartial, pending)).forEach { it.writeText("data") }
+
+        clearOldUpdates(cache, listOf(".msi"), pending)
+
+        assertFalse(oldDev.exists())
+        assertFalse(oldDevPartial.exists())
+        assertEquals("data", pending.readText())
+        keep.forEach { assertEquals("data", it.readText()) }
+
+        // Simulate startup cleanup after updating (no pending download).
+        oldDev.writeText("installed")
+        clearOldUpdates(cache, listOf(".msi"), pending = null)
+
+        assertFalse(oldDev.exists())
+        assertFalse(pending.exists())
+        keep.forEach { assertEquals("data", it.readText()) }
+    }
+
     @OptIn(ExperimentalPathApi::class)
     private fun inTempDirectory(test: (Path) -> Unit) {
         val root = Files.createTempDirectory("update-test")

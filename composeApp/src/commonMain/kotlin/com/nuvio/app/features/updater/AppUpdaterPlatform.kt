@@ -42,6 +42,8 @@ expect object AppUpdaterPlatform {
 
     fun deleteDownloadedUpdate(path: String)
 
+    suspend fun cleanupOldUpdates()
+
     suspend fun downloadUpdateAsset(
         assetUrl: String,
         assetName: String,
