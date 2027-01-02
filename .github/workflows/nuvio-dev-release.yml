@@ -149,6 +149,7 @@ jobs:
           --tests "com.nuvio.app.features.player.PlayerNextEpisodeStreamSelectionTest"
           --tests "com.nuvio.app.features.player.PlayerNetworkSpeedTest"
           --tests "com.nuvio.app.features.player.PlayerQuickSheetTest"
+          --tests "com.nuvio.app.features.settings.PersonalBackupCodecTest"
           --no-configuration-cache --stacktrace
 
   windows:
