@@ -21,7 +21,7 @@ entry, so installing or updating it will **not** touch your official Nuvio insta
 - Player extras: **A-B loop** (`Shift+A` / `Shift+C`), frame step (`,` / `.`),
   subtitle delay nudge (`G` / `H`), and rich keyboard shortcuts.
 - Diagnostics: in-app **View logs** screen and a crash-reporting opt-out.
-- Builds are published for **Windows x64** (MSI) and **Android** (2 APKs: `arm64-v8a`, `armeabi-v7a`) from the `Dev` branch. **Linux (Arch)** compiles directly from source.
+- Builds are published for **Windows x64** (MSI), **Linux Arch** (`.pkg.tar.zst`), and **Android** (2 APKs: `arm64-v8a`, `armeabi-v7a`) from the `Dev` branch.
 - Assorted personal tweaks (e.g. subtitle track selection on seek, skip
   intro/outro via introdb).
 - Uses the debug keystore for release signing when no release keystore is
@@ -53,6 +53,7 @@ entry, so installing or updating it will **not** touch your official Nuvio insta
 Grab the latest build from the rolling release:
 
 - [NuvioDev Latest (Windows x64 MSI)](https://github.com/somerandProject/NuvioDesktop/releases/tag/nuvio-dev-latest)
+- [NuvioDev Latest (Arch Linux .pkg.tar.zst)](https://github.com/somerandProject/NuvioDesktop/releases/download/nuvio-dev-latest/nuvio-dev-x86_64.pkg.tar.zst)
 - [NuvioDev Latest (Android APKs)](https://github.com/somerandProject/NuvioDesktop/releases/tag/nuvio-dev-latest)
 
 The in-app updater points at this rolling release, so you can update without
@@ -60,7 +61,13 @@ leaving the app.
 
 ### Linux (Arch and derivatives)
 
-Build directly from source (no AppImage or FUSE needed):
+Install or update the prebuilt native Arch package with a single command (no building or AppImage/FUSE needed):
+
+```sh
+sudo pacman -U https://github.com/somerandProject/NuvioDesktop/releases/download/nuvio-dev-latest/nuvio-dev-x86_64.pkg.tar.zst
+```
+
+#### Or build from source
 
 1. Install dependencies:
 

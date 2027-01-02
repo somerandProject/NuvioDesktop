@@ -1,7 +1,7 @@
 name: Release NuvioDev
 
-# Builds and publishes NuvioDev releases: Windows MSI and Android APKs
-# (arm64-v8a, armeabi-v7a). Linux builds from source (see README.md).
+# Builds and publishes NuvioDev releases: Windows MSI, Linux Arch
+# (.pkg.tar.zst), and Android APKs (arm64-v8a, armeabi-v7a).
 # Releases are tagged "<version>" and a rolling "NuvioDev Latest" release is
 # kept so the in-app updater can find the newest build.
 
@@ -249,6 +249,143 @@ jobs:
           path: out/*.msi
           if-no-files-found: error
 
+  arch:
+    name: Linux Arch (.pkg.tar.zst)
+    needs: metadata
+    if: ${{ needs.metadata.outputs.desktop_changed == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      NUVIO_DESKTOP_VERSION_NAME: ${{ needs.metadata.outputs.rolling_version }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+      - name: Configure local.properties
+        shell: bash
+        run: |
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+      - name: Validate local.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -s local.properties ]]; then
+            echo "::error::local.properties is empty - the NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 secret is missing or invalid. Auth and tracking config would be baked in blank (sign-in fails with connection refused)."
+            exit 1
+          fi
+          for key in NUVIO_SUPABASE_URL NUVIO_SUPABASE_ANON_KEY TRAKT_CLIENT_ID SIMKL_CLIENT_ID MDBLIST_CLIENT_ID; do
+            if ! grep -Eq "^${key}=..+" local.properties; then
+              echo "::error::local.properties is missing ${key} - re-encode and update the NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 secret."
+              exit 1
+            fi
+          done
+      - name: Build Arch package (.pkg.tar.zst)
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i \
+            -e NUVIO_DESKTOP_VERSION_NAME="${NUVIO_DESKTOP_VERSION_NAME}" \
+            -e NUVIO_DEV_PACKAGE_NAME="${NUVIO_DEV_PACKAGE_NAME}" \
+            -v "$PWD:/work" -w /work \
+            archlinux:base-devel bash -euo pipefail << 'DOCKER_EOF'
+          pacman -Syu --noconfirm --needed \
+            jdk-openjdk cmake pkgconf mpv webkit2gtk-4.1 gtk3 gstreamer \
+            gst-plugins-base gst-plugins-good gst-libav libx11 libxcomposite \
+            libxext glib-networking fakeroot
+
+          chmod +x gradlew
+          ./gradlew :composeApp:createReleaseDistributable \
+            -Pnuvio.desktop.packageName="${NUVIO_DEV_PACKAGE_NAME}" \
+            -Pcompose.desktop.packaging.checkJdkVendor=false \
+            --no-configuration-cache --no-daemon --stacktrace
+
+          dist_dir="composeApp/build/compose/binaries/main-release/app/${NUVIO_DEV_PACKAGE_NAME}"
+          if [[ ! -d "${dist_dir}" ]]; then
+            dist_dir="$(find composeApp/build/compose/binaries -maxdepth 3 -type d -name "${NUVIO_DEV_PACKAGE_NAME}" | head -n1)"
+          fi
+          test -x "${dist_dir}/bin/${NUVIO_DEV_PACKAGE_NAME}"
+          chmod -R a+rX "${dist_dir}"
+
+          useradd -m builder
+          mkdir -p /tmp/archpkg /work/out
+          pkgver="$(printf '%s' "${NUVIO_DESKTOP_VERSION_NAME}" | tr '-' '.' | tr -d '[:space:]')"
+
+          cat > /tmp/archpkg/PKGBUILD << EOF
+          pkgname=nuvio-dev
+          pkgver=${pkgver}
+          pkgrel=1
+          pkgdesc="NuvioDev - personal fork of Nuvio Desktop"
+          arch=('x86_64')
+          url="https://github.com/somerandProject/NuvioDesktop"
+          license=('GPL-3.0-only')
+          options=('!strip' '!debug')
+          depends=(
+            'mpv'
+            'webkit2gtk-4.1'
+            'gtk3'
+            'gstreamer'
+            'gst-plugins-base'
+            'gst-plugins-good'
+            'gst-libav'
+            'libx11'
+            'libxcomposite'
+            'libxext'
+            'glib-networking'
+          )
+          optdepends=(
+            'xdg-utils: open external links in the browser'
+          )
+          provides=('nuvio-dev')
+          conflicts=('nuvio-dev')
+
+          package() {
+            install -dm755 "\${pkgdir}/opt/nuvio-dev"
+            cp -a "/work/${dist_dir}/." "\${pkgdir}/opt/nuvio-dev/"
+
+            install -dm755 "\${pkgdir}/usr/bin"
+            ln -sf /opt/nuvio-dev/bin/${NUVIO_DEV_PACKAGE_NAME} "\${pkgdir}/usr/bin/nuvio-dev"
+
+            local icon_file="/work/composeApp/src/desktopMain/resources/icons/nuvio-app-icon-transparent.png"
+            if [[ -f "\${icon_file}" ]]; then
+              install -Dm644 "\${icon_file}" "\${pkgdir}/usr/share/icons/hicolor/256x256/apps/nuvio-dev.png"
+            fi
+
+            install -Dm644 /dev/stdin "\${pkgdir}/usr/share/applications/nuvio-dev.desktop" << 'DESKTOP_EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=NuvioDev
+          GenericName=Media Player
+          Comment=Nuvio Media Player (personal fork)
+          Exec=/usr/bin/nuvio-dev %u
+          Icon=nuvio-dev
+          Terminal=false
+          Categories=AudioVideo;
+          StartupNotify=true
+          StartupWMClass=com-nuvio-app-MainKt
+          MimeType=x-scheme-handler/nuvio;x-scheme-handler/stremio;
+          DESKTOP_EOF
+          }
+          EOF
+
+          chown -R builder:builder /tmp/archpkg
+          su - builder -c "cd /tmp/archpkg && makepkg -f --noconfirm"
+
+          pkg_file="$(find /tmp/archpkg -maxdepth 1 -name 'nuvio-dev-*.pkg.tar.zst' | head -n1)"
+          test -f "${pkg_file}"
+          cp "${pkg_file}" /work/out/nuvio-dev-x86_64.pkg.tar.zst
+          chmod 644 /work/out/nuvio-dev-x86_64.pkg.tar.zst
+          ls -lh /work/out/nuvio-dev-x86_64.pkg.tar.zst
+          DOCKER_EOF
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-dev-arch-x64
+          path: out/nuvio-dev-x86_64.pkg.tar.zst
+          if-no-files-found: error
+
   android:
     name: Android APKs
     needs: metadata
@@ -372,13 +509,14 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [metadata, windows, tests, android]
+    needs: [metadata, windows, tests, arch, android]
     if: >-
       always() &&
       needs.metadata.result == 'success' &&
       needs.android.result == 'success' &&
       (needs.windows.result == 'success' || needs.windows.result == 'skipped') &&
-      (needs.tests.result == 'success' || needs.tests.result == 'skipped')
+      (needs.tests.result == 'success' || needs.tests.result == 'skipped') &&
+      (needs.arch.result == 'success' || needs.arch.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -430,7 +568,7 @@ jobs:
             echo "### Downloads"
             echo
             echo "- **Windows:** \`.msi\` installer (or the portable zip)"
-            echo "- **Linux (Arch):** build from source - see [README.md](https://github.com/somerandProject/NuvioDesktop/blob/Dev/README.md#linux-arch-and-derivatives)"
+            echo "- **Linux (Arch):** \`sudo pacman -U https://github.com/somerandProject/NuvioDesktop/releases/download/nuvio-dev-latest/nuvio-dev-x86_64.pkg.tar.zst\`"
             echo "- **Android:** sideload APK (\`arm64-v8a\` for modern phones, \`armeabi-v7a\` for older 32-bit devices) - uninstall the official Nuvio app first if it is installed"
             echo
             echo "### Notes"

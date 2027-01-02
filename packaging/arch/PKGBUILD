@@ -14,6 +14,7 @@ pkgdesc="NuvioDev - personal fork of Nuvio Desktop (built from source)"
 arch=('x86_64')
 url="https://github.com/somerandProject/NuvioDesktop"
 license=('GPL-3.0-only')
+options=('!strip' '!debug')
 depends=(
   'mpv'
   'webkit2gtk-4.1'
