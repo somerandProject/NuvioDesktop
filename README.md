@@ -21,7 +21,7 @@ entry, so installing or updating it will **not** touch your official Nuvio insta
 - Player extras: **A-B loop** (`Shift+A` / `Shift+C`), frame step (`,` / `.`),
   subtitle delay nudge (`G` / `H`), and rich keyboard shortcuts.
 - Diagnostics: in-app **View logs** screen and a crash-reporting opt-out.
-- Builds are published for **Windows x64** (MSI), **Linux x86_64** (AppImage), and **Android** (APKs) from the `Dev` branch.
+- Builds are published for **Windows x64** (MSI) and **Android** (2 APKs: `arm64-v8a`, `armeabi-v7a`) from the `Dev` branch. **Linux (Arch)** compiles directly from source.
 - Assorted personal tweaks (e.g. subtitle track selection on seek, skip
   intro/outro via introdb).
 - Uses the debug keystore for release signing when no release keystore is
@@ -53,7 +53,6 @@ entry, so installing or updating it will **not** touch your official Nuvio insta
 Grab the latest build from the rolling release:
 
 - [NuvioDev Latest (Windows x64 MSI)](https://github.com/somerandProject/NuvioDesktop/releases/tag/nuvio-dev-latest)
-- [NuvioDev Latest (Linux x86_64 AppImage)](https://github.com/somerandProject/NuvioDesktop/releases/tag/nuvio-dev-latest)
 - [NuvioDev Latest (Android APKs)](https://github.com/somerandProject/NuvioDesktop/releases/tag/nuvio-dev-latest)
 
 The in-app updater points at this rolling release, so you can update without
@@ -61,30 +60,44 @@ leaving the app.
 
 ### Linux (Arch and derivatives)
 
-The AppImage needs a few system libraries (already present on most setups):
+Build directly from source (no AppImage or FUSE needed):
+
+1. Install dependencies:
 
 ```sh
-sudo pacman -S mpv webkit2gtk-4.1 gst-plugins-good gst-libav libxcomposite glib-networking fuse2
-chmod +x NuvioDev-Linux-x86_64-*.AppImage
-./NuvioDev-Linux-x86_64-*.AppImage
+sudo pacman -S --needed git base-devel cmake pkgconf jdk-openjdk \
+  mpv webkit2gtk-4.1 gtk3 gstreamer gst-plugins-base gst-plugins-good \
+  gst-libav libx11 libxcomposite libxext glib-networking
 ```
 
-No `fuse2`? Run it with `./NuvioDev-Linux-x86_64-*.AppImage --appimage-extract-and-run`.
-
-To install it as a pacman package (menu entry + `nuvio-dev` command), use the
-bundled PKGBUILD — set `_realver`/`pkgver` and the `sha256sums` digest to a
-release that ships the Linux AppImage, then:
+2. **Option A — Install as a pacman package (recommended, adds app menu entry + `nuvio-dev` command):**
 
 ```sh
-cd packaging/arch
+git clone -b Dev https://github.com/somerandProject/NuvioDesktop.git
+cd NuvioDesktop/packaging/arch
 makepkg -si
 ```
 
+3. **Option B — Build & run directly with Gradle:**
+
+```sh
+git clone -b Dev https://github.com/somerandProject/NuvioDesktop.git
+cd NuvioDesktop
+./gradlew :composeApp:run
+```
+
+> **Optional config:** place your `local.properties` file in the repo root
+> before building if you want custom Trakt / Simkl / MDBList / TMDB / Supabase
+> keys baked in (see [`local.properties` keys](#localproperties-keys) below).
+
 ### Android
 
-The release also ships sideload APKs built from the same Compose Multiplatform
-codebase as the official mobile app (`arm64-v8a`, `armeabi-v7a`, `x86_64`,
-`x86` — pick the one matching your phone; most devices want `arm64-v8a`).
+The release ships 2 sideload APKs built from the same Compose Multiplatform
+codebase as the official mobile app:
+
+- **`arm64-v8a`** — modern 64-bit phones/tablets (almost all devices)
+- **`armeabi-v7a`** — older 32-bit Android devices
+
 The APKs are debug-signed for sideloading.
 
 > **Important:** the APK uses the same app id as the official Nuvio app but a
