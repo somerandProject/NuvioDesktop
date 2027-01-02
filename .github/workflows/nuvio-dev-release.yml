@@ -286,7 +286,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          android_sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          docker_android_args=()
+          if [[ -d "${android_sdk}" ]]; then
+            docker_android_args=(-e "ANDROID_HOME=${android_sdk}" -e "ANDROID_SDK_ROOT=${android_sdk}" -v "${android_sdk}:${android_sdk}:ro")
+          fi
           docker run --rm -i \
+            "${docker_android_args[@]}" \
             -e NUVIO_DESKTOP_VERSION_NAME="${NUVIO_DESKTOP_VERSION_NAME}" \
             -e NUVIO_DEV_PACKAGE_NAME="${NUVIO_DEV_PACKAGE_NAME}" \
             -v "$PWD:/work" -w /work \
